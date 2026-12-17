@@ -341,13 +341,10 @@ The architecture prioritizes deterministic execution, explicit behavioral assump
 
 ## Documentation
 
-- [Design Notes](DESIGN.md) — Trace representation, operator contracts, minimization, and research boundaries.
-- [Engineering Audit](AUDIT.md) — Implementation assessment, correctness considerations, and development roadmap.
-- [Examples](examples/) — Runnable verification examples and sample execution traces.
-
-As the project evolves, dedicated technical documentation will cover its internal representation, verification methodology, transformation algorithms, and integration interfaces.
-
-Significant architectural decisions will be recorded through **Architectural Decision Records (ADRs)**, documenting the context, alternatives considered, rationale, and consequences of each decision.
+- [Architecture](docs/architecture.md) and [architectural decision records](docs/adr/README.md)
+- [Trace model](docs/trace-model.md) and [mutation contracts](docs/mutation-contracts.md)
+- [Verification](docs/verification.md), [counterexample minimization](docs/minimization.md) and [examples](examples/)
+- [Design notes](DESIGN.md), [engineering audit](AUDIT.md) and [development roadmap](docs/roadmap.md)
 
 ## Research Direction
 
@@ -399,7 +396,7 @@ MutagenX is currently an early-stage research implementation.
 - The current implementation supports a minimal trace schema and a limited set of mutation operators.
 - Direct interoperability with external agent evaluation frameworks is not yet available.
 
-**Security:** Detector functions execute with the host process's permissions. There is currently no execution sandbox or timeout mechanism. Only trusted detector implementations and authorized trace data should be used.
+Detector functions execute with the host process's permissions. There is currently no execution sandbox or timeout mechanism. Only trusted detector implementations and authorized trace data should be used. See the [security policy](SECURITY.md) for safe handling and private vulnerability reporting.
 
 ## Development
 
@@ -414,7 +411,7 @@ uv sync --locked --extra dev
 Run the test suite:
 
 ```bash
-uv run --locked pytest -q
+uv run --locked --extra dev pytest -q
 ```
 
 Build the Python distribution:
@@ -428,7 +425,11 @@ uv build
 ```text
 mutagenx/
 ├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/
+├── docs/
+│   └── adr/
 ├── src/
 │   └── mutagenx/
 │       ├── __init__.py
@@ -442,6 +443,9 @@ mutagenx/
 ├── tests/
 ├── DESIGN.md
 ├── AUDIT.md
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
 ├── MANIFEST.in
 ├── pyproject.toml
 ├── uv.lock
@@ -463,7 +467,7 @@ Areas of particular interest include:
 - Reproducible experiments and research benchmarks.
 - Technical documentation and developer experience.
 
-Contributors can explore the [engineering roadmap](AUDIT.md#development-roadmap), browse [open issues](https://github.com/shreya-mishra325/mutagenx/issues), or propose new research and engineering directions.
+See the [contribution guide](CONTRIBUTING.md) for issue reporting, development setup and pull requests. Follow the [code of conduct](CODE_OF_CONDUCT.md) in project discussions.
 
 For substantial features or architectural changes, please open an issue describing the problem, proposed approach, and relevant design considerations before beginning implementation.
 

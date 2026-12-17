@@ -1,0 +1,33 @@
+name: Feature request
+description: Propose an improvement and explain how to evaluate it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the roadmap and existing issues first. Use only synthetic examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and use case
+      description: What are you trying to verify, and where does the current approach fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the interface or workflow and any assumptions it requires.
+    validations:
+      required: true
+  - type: textarea
+    id: evaluation
+    attributes:
+      label: Acceptance criteria
+      description: Give a small example, expected result or comparison that would demonstrate the improvement.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: Note workarounds, compatibility, computational cost or security concerns where relevant.

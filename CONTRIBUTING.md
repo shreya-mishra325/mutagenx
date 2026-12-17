@@ -1,0 +1,39 @@
+# Contributing to MutagenX
+
+Read the [code of conduct](CODE_OF_CONDUCT.md) and [architecture](docs/architecture.md). For vulnerabilities, follow the [security policy](SECURITY.md).
+
+## Reporting issues
+
+Search existing issues before opening a new one. Use the bug report form for unexpected behavior. Include the installed version or revision, Python version, platform, exact invocation and the smallest synthetic trace and detector that reproduce the result. Explain which assumption or invariant you expected to hold.
+
+For substantial changes, open a feature request before implementation. Describe the use case, alternatives, compatibility concerns and how a reviewer could verify the improvement. The [roadmap](docs/roadmap.md) identifies open research questions.
+
+## Development environment
+
+Use Python 3.11 or later. From the root of a checkout, install the locked development dependencies and run the tests.
+
+```bash
+uv sync --locked --extra dev
+uv run --locked --extra dev pytest -q
+```
+
+Alternatively, in an activated virtual environment, use pip.
+
+```bash
+python -m pip install -e '.[dev]'
+python -m pytest -q
+```
+
+The [CI workflow](.github/workflows/ci.yml) also runs the packaged tests against an installed wheel. For packaging changes, build with `uv build` and check that the source archive contains any required fixtures. Local pytest runs add `src` to the import path and can miss packaging omissions.
+
+## Preparing a change
+
+- Work on a focused branch. Follow PEP 8, annotate public interfaces and document exceptional cases. Explain new dependencies or compatibility changes.
+- For a fix, add a small regression case that fails on the affected version. For graph or operator changes, check boundaries, seed preservation and the exact fields or edges that may change.
+- State the predicate and assumptions behind a verification test. Use independent evidence for expected labels. For reductions, check both verdicts and the regenerated target.
+- For performance or research claims, include the baseline, inputs, environment, measurement procedure, budgets and limitations. Separate structural checks from semantic review.
+- Update the relevant [guide](docs/architecture.md) and add a [decision record](docs/adr/README.md#adding-a-record) for significant architectural choices.
+
+## Pull requests
+
+Link the issue when applicable. Summarize the change, its limitations and the checks you ran. Identify anything you could not verify. Review the diff for unrelated edits and sensitive data. Use synthetic examples in public discussions, fixtures and reports.
