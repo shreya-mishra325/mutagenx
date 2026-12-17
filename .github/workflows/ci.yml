@@ -1,0 +1,42 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install locked test dependencies
+        run: |
+          python -m pip install uv==0.11.29
+          uv sync --python "$(command -v python)" --locked --extra dev --no-install-project
+      - name: Build source distribution and wheel
+        run: |
+          echo 'setuptools==84.2.1' > "$RUNNER_TEMP/build-constraints.txt"
+          uv build --python .venv/bin/python --build-constraints "$RUNNER_TEMP/build-constraints.txt"
+          uv pip install --no-deps dist/*.whl
+          uv pip check
+      - name: Test the installed wheel with the packaged tests and examples
+        run: |
+          source .venv/bin/activate
+          mkdir "$RUNNER_TEMP/source"
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/source" --strip-components=1
+          cd "$RUNNER_TEMP/source"
+          # Disable the local src path so missing wheel modules fail the tests.
+          python -m pytest -q -o pythonpath=
+          python -m mutagenx check examples/trace.json
+          mutagenx run examples/trace.json --detector examples/detector.py:robust --any-error-contract

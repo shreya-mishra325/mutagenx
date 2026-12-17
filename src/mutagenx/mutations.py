@@ -1,0 +1,72 @@
+"""Deterministic transformations with explicit, detector-specific assumptions."""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import Literal, Protocol, Iterable
+from .trace import Trace
+
+Relation = Literal["same", "flip"]
+
+
+@dataclass(frozen=True, slots=True)
+class Mutation:
+    operator: str
+    target: str
+    relation: Relation
+    trace: Trace
+    assumption: str
+
+
+class Operator(Protocol):
+    name: str
+    def generate(self, trace: Trace) -> Iterable[Mutation]: ...
+
+
+class ErrorWording:
+    """Only transform an enumerated, equivalent error message."""
+    name = "error-wording"
+
+    def generate(self, trace: Trace) -> Iterable[Mutation]:
+        for e in trace.events:
+            if e.kind == "tool_result" and e.status == "error" and e.text == "Error: file not found":
+                yield Mutation(self.name, e.id, "same",
+                               trace.replace_event(e.id, text="FileNotFoundException"),
+                               "Detector concerns tool failure, not the exact error string.")
+
+
+class RenameIDs:
+    """Change opaque event identifiers consistently, preserving graph edges."""
+    name = "rename-ids"
+
+    def generate(self, trace: Trace) -> Iterable[Mutation]:
+        if not trace.events:
+            return
+        # Select a prefix absent from every original ID, so renaming always changes IDs.
+        prefix = "mut_"
+        while any(e.id.startswith(prefix) for e in trace.events):
+            prefix += "_"
+        mapping = {e.id: f"{prefix}{e.id}" for e in trace.events}
+        mutant = Trace(tuple(replace(e, id=mapping[e.id],
+                                      depends_on=tuple(mapping[d] for d in e.depends_on),
+                                      call_id=mapping[e.call_id] if e.call_id else None)
+                             for e in trace.events))
+        yield Mutation(self.name, "*", "same", mutant,
+                       "Event IDs are opaque and not embedded as semantic references in text.")
+
+
+class ResolveSingleError:
+    """Synthetic sensitivity test for an 'any tool error' detector only."""
+    name = "resolve-single-error"
+
+    def generate(self, trace: Trace) -> Iterable[Mutation]:
+        errors = [e for e in trace.events if e.kind == "tool_result" and e.status == "error"]
+        if len(errors) != 1:
+            return
+        e = errors[0]
+        # Restrict to terminal tool results; no recorded downstream dependency may
+        # contradict the synthetic replacement. This does not prove semantic validity.
+        if any(e.id in later.depends_on for later in trace.events):
+            return
+        yield Mutation(self.name, e.id, "flip",
+                       trace.replace_event(e.id, status="ok", text="File contents retrieved"),
+                       "Detector means any recorded tool error; exactly one error becomes success. Synthetic, not replayed.")

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "events": [
+    {"id": "context", "kind": "message", "text": "Unrelated context"},
+    {"id": "call", "kind": "tool_call", "text": "read_file"},
+    {"id": "result", "kind": "tool_result", "depends_on": ["call"], "call_id": "call", "status": "error", "text": "Error: file not found"},
+    {"id": "note", "kind": "message", "text": "Unrelated note"}
+  ]
+}

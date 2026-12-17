@@ -1,0 +1,243 @@
+{
+  "summary": {
+    "total": 2,
+    "pass": 1,
+    "violation": 1,
+    "unresolved": 0,
+    "pass_rate": 0.5
+  },
+  "results": [
+    {
+      "operator": "error-wording",
+      "target": "result",
+      "relation": "same",
+      "assumption": "Detector concerns tool failure, not the exact error string.",
+      "before": true,
+      "after": false,
+      "outcome": "violation",
+      "reason": "",
+      "original": {
+        "schema_version": 1,
+        "events": [
+          {
+            "id": "context",
+            "kind": "message",
+            "text": "Unrelated context",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "call",
+            "kind": "tool_call",
+            "text": "read_file",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "result",
+            "kind": "tool_result",
+            "text": "Error: file not found",
+            "depends_on": [
+              "call"
+            ],
+            "call_id": "call",
+            "status": "error"
+          },
+          {
+            "id": "note",
+            "kind": "message",
+            "text": "Unrelated note",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          }
+        ]
+      },
+      "mutant": {
+        "schema_version": 1,
+        "events": [
+          {
+            "id": "context",
+            "kind": "message",
+            "text": "Unrelated context",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "call",
+            "kind": "tool_call",
+            "text": "read_file",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "result",
+            "kind": "tool_result",
+            "text": "FileNotFoundException",
+            "depends_on": [
+              "call"
+            ],
+            "call_id": "call",
+            "status": "error"
+          },
+          {
+            "id": "note",
+            "kind": "message",
+            "text": "Unrelated note",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          }
+        ]
+      },
+      "minimized": {
+        "operator": "error-wording",
+        "target": "result",
+        "relation": "same",
+        "assumption": "Detector concerns tool failure, not the exact error string.",
+        "before": true,
+        "after": false,
+        "outcome": "violation",
+        "reason": "",
+        "original": {
+          "schema_version": 1,
+          "events": [
+            {
+              "id": "call",
+              "kind": "tool_call",
+              "text": "read_file",
+              "depends_on": [],
+              "call_id": null,
+              "status": null
+            },
+            {
+              "id": "result",
+              "kind": "tool_result",
+              "text": "Error: file not found",
+              "depends_on": [
+                "call"
+              ],
+              "call_id": "call",
+              "status": "error"
+            }
+          ]
+        },
+        "mutant": {
+          "schema_version": 1,
+          "events": [
+            {
+              "id": "call",
+              "kind": "tool_call",
+              "text": "read_file",
+              "depends_on": [],
+              "call_id": null,
+              "status": null
+            },
+            {
+              "id": "result",
+              "kind": "tool_result",
+              "text": "FileNotFoundException",
+              "depends_on": [
+                "call"
+              ],
+              "call_id": "call",
+              "status": "error"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operator": "rename-ids",
+      "target": "*",
+      "relation": "same",
+      "assumption": "Event IDs are opaque and not embedded as semantic references in text.",
+      "before": true,
+      "after": true,
+      "outcome": "pass",
+      "reason": "",
+      "original": {
+        "schema_version": 1,
+        "events": [
+          {
+            "id": "context",
+            "kind": "message",
+            "text": "Unrelated context",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "call",
+            "kind": "tool_call",
+            "text": "read_file",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "result",
+            "kind": "tool_result",
+            "text": "Error: file not found",
+            "depends_on": [
+              "call"
+            ],
+            "call_id": "call",
+            "status": "error"
+          },
+          {
+            "id": "note",
+            "kind": "message",
+            "text": "Unrelated note",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          }
+        ]
+      },
+      "mutant": {
+        "schema_version": 1,
+        "events": [
+          {
+            "id": "mut_context",
+            "kind": "message",
+            "text": "Unrelated context",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "mut_call",
+            "kind": "tool_call",
+            "text": "read_file",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          },
+          {
+            "id": "mut_result",
+            "kind": "tool_result",
+            "text": "Error: file not found",
+            "depends_on": [
+              "mut_call"
+            ],
+            "call_id": "mut_call",
+            "status": "error"
+          },
+          {
+            "id": "mut_note",
+            "kind": "message",
+            "text": "Unrelated note",
+            "depends_on": [],
+            "call_id": null,
+            "status": null
+          }
+        ]
+      }
+    }
+  ]
+}

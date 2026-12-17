@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mutagenx"
+version = "0.1.0a1"
+description = "Metamorphic testing for AI agent failure detectors"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+mutagenx = "mutagenx.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["mutagenx", "mutagenx.*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
