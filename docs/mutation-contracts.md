@@ -4,9 +4,11 @@ A contract states when a transformation applies and what relation the detector s
 
 ## Operator interface
 
-An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Mutation]` method. Each frozen `Mutation` carries the operator name, a target string, a relation (`same` or `flip`), a transformed `trace` and an `assumption` string. The original is supplied separately to [verification](verification.md).
+An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Mutation]` method. Each frozen `Mutation` carries the operator name, a target string, a [relation](verification.md#permitted-verdict-pairs), a transformed `trace` and an `assumption` string. The original is supplied separately to [verification](verification.md).
 
-Yield no cases for an inapplicable input. Use a finite, deterministic sequence, preserve the seed, and keep targets stable when unrelated events disappear. Use the operator's own name in each case. The protocol relies on the implementer for these properties. The engine accepts duplicates and identity edits, and treats any relation other than `same` as a flip. An exception during generation propagates to the caller.
+`Mutation` validates the relation name at construction. An unsupported value such as `saem` raises `ValueError` before the detector runs for that case. The built-ins use only `same` and `flip`. A custom operator should use a single-pair relation only when independent evidence supports both expected verdicts.
+
+Yield no cases for an inapplicable input. Use a finite, deterministic sequence, preserve the seed, and keep targets stable when unrelated events disappear. Use the operator's own name in each case. The protocol relies on the implementer for these properties. The engine accepts duplicates and identity edits. An exception during generation propagates to the caller.
 
 ## Built-in operators
 

@@ -4,9 +4,9 @@ The [architecture](architecture.md) describes the current implementation. The wo
 
 ## Establish the verification contract
 
-Start with the [reproducible failure cases](../AUDIT.md#reproducing-the-probes). Specify how to identify a mutation variant, distinguish a skipped operator from an evaluated one, and separate execution failures from detector findings. Add independently labeled cases for direction alongside relative checks.
+Phase 2A introduced [six relations and runtime name validation](adr/0006-formal-relation-semantics.md). Phase 2B needs independent evidence for the expected verdicts before applying directional contracts to built-in transformations.
 
-A useful first review would demonstrate four outcomes together. A misspelled relation is rejected, an inapplicable contract is visible, an inverted detector fails a directional test, and a failed import cannot be counted as a violation.
+Further work should identify mutation variants, distinguish skipped operators from evaluated ones and separate execution failures from detector findings. Check that an inverted detector fails an independently labeled directional test and a failed import cannot be counted as a violation.
 
 ## Build independent references
 

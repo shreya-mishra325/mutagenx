@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable, Literal
+
+from .contracts import evaluate_relation
 from .trace import Trace
 from .mutations import Mutation, Operator
 
@@ -28,18 +30,19 @@ class Result:
 
 
 def evaluate(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
-    before = after = None
     try:
         before = detector(trace)
         after = detector(mutation.trace)
-        if (before is not None and type(before) is not bool) or (after is not None and type(after) is not bool):
-            raise TypeError("detector must return bool or None")
     except Exception as exc:
         return Result(trace, mutation, None, None, "unresolved", f"{type(exc).__name__}: {exc}")
-    if before is None or after is None:
+
+    try:
+        satisfied = evaluate_relation(mutation.relation, before, after)
+    except TypeError as exc:
+        return Result(trace, mutation, None, None, "unresolved", f"TypeError: {exc}")
+    if satisfied is None:
         return Result(trace, mutation, before, after, "unresolved", "detector abstained")
-    expected = before if mutation.relation == "same" else not before
-    return Result(trace, mutation, before, after, "pass" if expected == after else "violation")
+    return Result(trace, mutation, before, after, "pass" if satisfied else "violation")
 
 
 def verify(detector: Detector, trace: Trace, operators: list[Operator]) -> list[Result]:

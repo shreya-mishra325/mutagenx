@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Literal, Protocol, Iterable
-from .trace import Trace
+from typing import Iterable, Protocol
 
-Relation = Literal["same", "flip"]
+from .contracts import Relation as Relation, validate_relation
+from .trace import Trace
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,6 +15,9 @@ class Mutation:
     relation: Relation
     trace: Trace
     assumption: str
+
+    def __post_init__(self) -> None:
+        validate_relation(self.relation)
 
 
 class Operator(Protocol):
