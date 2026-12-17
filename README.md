@@ -2,67 +2,483 @@
 
 **Mutation-driven verification for AI agent failure detectors.**
 
-An early, independent research prototype inspired by NVIDIA AutoFA. AutoFA discovers failure mechanisms; this project tests whether a detector behaves consistently when traces are transformed under explicit assumptions.
+MutagenX is an open-source Python library for evaluating the reliability of agent failure detectors through controlled execution-trace transformations, metamorphic testing, and dependency-aware counterexample minimization.
 
-MutagenX uses `mutagenx` for the repository, Python distribution, import namespace and CLI. PyPI name availability has not been checked. Nothing has been published to PyPI.
+## Overview
 
-## Install locally
+Identifying why an AI agent fails is a fundamental problem in agent evaluation. Systems such as [NVIDIA AutoFA](https://github.com/NVIDIA/AutoFA) address this through automated failure discovery and classification.
 
-Python 3.11+; no runtime dependencies. From this directory:
+However, the detectors responsible for identifying these failures may themselves be unreliable. They can depend on superficial correlations, specific error messages, execution identifiers, or assumptions that do not generalize across execution traces.
+
+MutagenX addresses this second-order verification problem by systematically transforming execution traces and examining whether detector outputs satisfy explicitly defined behavioral relations.
+
+The project brings together concepts from software testing, graph theory, program analysis, and agentic AI reliability.
+
+### Features
+
+- **Trace representation:** Immutable, versioned execution traces with explicit dependency relationships.
+- **Mutation engine:** Deterministic, dependency-aware trace transformations.
+- **Metamorphic verification:** Evaluation of detector behavior under controlled input transformations.
+- **Counterexample minimization:** Reduction of violating trace pairs while preserving recorded dependencies.
+- **Extensibility:** A protocol-based interface for implementing custom mutation operators.
+- **Developer tooling:** Python API, command-line interface, structured JSON reports, and CI-compatible exit codes.
+
+The core engine has no external runtime dependencies and requires neither model API access nor GPU acceleration.
+
+## Installation
+
+MutagenX requires Python 3.11 or later.
+
+The project is currently in alpha development and can be installed directly from the source repository.
+
+Using [uv](https://github.com/astral-sh/uv):
 
 ```bash
-python -m pip install -e '.[dev]'
-python -m pytest -q
-```
-
-Or with uv:
-
-```bash
+git clone https://github.com/shreya-mishra325/mutagenx.git
+cd mutagenx
 uv sync --locked --extra dev
-uv run --locked --extra dev pytest -q
-source .venv/bin/activate  # bash or zsh, for the CLI commands below
 ```
 
-## Try it
+Alternatively, using pip:
 
 ```bash
-mutagenx check examples/trace.json
-mutagenx run examples/trace.json --detector examples/detector.py:brittle --minimize --report report.json
-mutagenx run examples/trace.json --detector examples/detector.py:robust --any-error-contract
+git clone https://github.com/shreya-mishra325/mutagenx.git
+cd mutagenx
+python -m pip install -e .
 ```
 
-The brittle detector fails the wording-invariance check. The robust example passes all three applicable checks. A detector that inverts every answer also passes these checks. Use independently labeled cases to verify which answer means failure.
+## Quickstart
 
-For completed runs, exit code `0` means all generated checks passed, `1` means a violation with no unresolved checks, and `2` means unresolved checks or no generated cases. Handled input errors also exit with `2`. Detector import failures can exit with `1` before producing a summary. Check for a fresh report before interpreting a violation. The pass rate excludes unresolved checks.
+Validate an execution trace:
 
-**Trust boundary:** the CLI imports and executes the Python file you supply, with your process's permissions. Do not run untrusted detectors. There is no sandbox, timeout or process isolation. Reports contain trace text; use synthetic or authorized data.
+```bash
+uv run mutagenx check examples/trace.json
+```
+
+Evaluate a failure detector against controlled trace transformations:
+
+```bash
+uv run mutagenx run examples/trace.json \
+    --detector examples/detector.py:brittle \
+    --minimize \
+    --report report.json
+```
+
+Output:
+
+```json
+{
+  "total": 2,
+  "pass": 1,
+  "violation": 1,
+  "unresolved": 0,
+  "pass_rate": 0.5
+}
+```
+
+Consider a detector that identifies tool failures by searching for the word `error`.
+
+| Tool response | Detector verdict |
+| --- | --- |
+| `Error: file not found` | `True` |
+| `FileNotFoundException` | `False` |
+
+Although both responses represent the same recorded tool failure, the detector produces different verdicts.
+
+MutagenX identifies this inconsistency as a metamorphic violation and attempts to reduce the violating trace pair to a smaller reproducible counterexample.
+
+The generated report contains the original trace, transformed trace, mutation assumptions, detector verdicts, verification outcome, and minimized counterexample.
+
+## How It Works
+
+```mermaid
+flowchart TD
+    A[Execution Trace] --> B[Structural Validation]
+    B --> C[Original Trace]
+    B --> D[Mutation Engine]
+    D --> E[Transformed Trace]
+    C --> F[Detector Execution]
+    E --> F
+    F --> G[Metamorphic Verification]
+    G --> H[Pass]
+    G --> I[Violation]
+    G --> J[Unresolved]
+    I --> K[Counterexample Minimization]
+    H --> L[Verification Report]
+    K --> L
+    J --> L
+```
+
+### 1. Trace Intermediate Representation
+
+An execution trace is represented as an ordered sequence of immutable events with explicit dependency relationships.
+
+Its dependency structure forms a directed acyclic graph (DAG), where vertices represent execution events and edges represent recorded dependencies.
+
+```mermaid
+flowchart TD
+    A[User Request] --> B[Tool Call]
+    B --> C[Tool Result]
+    C --> D[Agent Response]
+```
+
+Dependencies must reference preceding events. This allows structural validation in expected:
+
+$$
+O(V + E)
+$$
+
+time, where $V$ is the number of events and $E$ is the number of dependency edges.
+
+Representing execution histories as structured graphs rather than unstructured text enables dependency-preserving transformations and counterexample reduction.
+
+Immutable traces prevent accidental state contamination between independent mutation experiments.
+
+### 2. Metamorphic Testing
+
+Conventional software testing requires an expected output for each input. For complex agent failure detectors, independently establishing these outputs can be expensive or impractical.
+
+This is known as the **test oracle problem**.
+
+Metamorphic testing addresses this problem by specifying expected relationships between outputs obtained from related inputs.
+
+Let $T$ denote an execution trace, $M$ a mutation operator, and $D$ a failure detector.
+
+A transformed trace is defined as:
+
+$$
+T' = M(T)
+$$
+
+The verification engine evaluates the relationship between:
+
+$$
+D(T) \quad \text{and} \quad D(T')
+$$
+
+#### Behavioral Invariance
+
+For a transformation that preserves the target behavior, the detector's verdict should remain unchanged:
+
+$$
+D(T) = D(M(T))
+$$
+
+Examples include equivalent error-message transformations and consistent renaming of opaque event identifiers.
+
+#### Behavioral Sensitivity
+
+For an applicable transformation that changes the presence of the target behavior, the detector's Boolean verdict should change:
+
+$$
+D(T) \neq D(M(T))
+$$
+
+Such relations are valid only under the corresponding detector-specific assumptions.
+
+Unlike traditional mutation testing, which modifies the program under test, MutagenX transforms the inputs supplied to the detector.
+
+### 3. Counterexample Minimization
+
+Agent execution traces may contain numerous events unrelated to a detector inconsistency.
+
+MutagenX attempts to reduce a violating trace pair by removing events and their transitive dependants while reproducing the original violation.
+
+The underlying optimization objective is:
+
+$$
+\min_{T' \subseteq T} |T'|
+$$
+
+Subject to the following constraints:
+
+- The reduced trace remains structurally valid.
+- The original mutation remains applicable.
+- The metamorphic relation is preserved.
+- The original detector verdict pair and violation are reproduced.
+
+The current implementation uses bounded greedy reduction. It does not guarantee global minimality.
+
+Dependency-aware delta debugging and graph-based reduction strategies are areas of ongoing research and development.
 
 ## Python API
 
+MutagenX can be used independently of its command-line interface.
+
 ```python
-from mutagenx import Trace, ErrorWording, RenameIDs, verify, summarize, minimize
+from mutagenx import (
+    Trace,
+    ErrorWording,
+    RenameIDs,
+    verify,
+    summarize,
+)
 
 trace = Trace.load("examples/trace.json")
 
-def detect(trace):
-    return any(event.status == "error" for event in trace.events)
 
-results = verify(detect, trace, [ErrorWording(), RenameIDs()])
+def detector(trace: Trace) -> bool:
+    return any(
+        event.kind == "tool_result"
+        and event.status == "error"
+        for event in trace.events
+    )
+
+
+operators = [
+    ErrorWording(),
+    RenameIDs(),
+]
+
+results = verify(detector, trace, operators)
+
 print(summarize(results))
 ```
 
-Detectors return `True`, `False`, or `None` (abstain). They should be deterministic, pure functions. Exceptions and abstentions are unresolved, never successes.
+### Detector Interface
+
+A detector is a callable that accepts a trace and returns a Boolean verdict or abstains.
+
+```python
+Callable[[Trace], bool | None]
+```
+
+| Return value | Interpretation |
+| --- | --- |
+| `True` | The target behavior is present |
+| `False` | The target behavior is absent |
+| `None` | Insufficient evidence or abstention |
+
+Detectors should be deterministic and free of side effects to ensure reproducible verification.
+
+## CLI Reference
+
+| Command or option | Description |
+| --- | --- |
+| `mutagenx check` | Validate an execution trace |
+| `mutagenx run` | Evaluate a detector against trace mutations |
+| `--detector` | Specify a detector as `file.py:function` |
+| `--minimize` | Reduce violating counterexamples |
+| `--report` | Export a structured JSON report |
+| `--any-error-contract` | Enable the optional tool-error sensitivity test |
+
+For additional options:
+
+```bash
+uv run mutagenx --help
+uv run mutagenx run --help
+```
+
+### Exit Codes
+
+For completed verification runs:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | All generated checks passed |
+| `1` | One or more violations without unresolved checks |
+| `2` | Unresolved checks or no generated cases |
+
+Input and detector-loading errors may also produce nonzero exit codes. Use the generated report to distinguish verification results from execution failures.
+
+## Mutation Operators
+
+Mutation operators define trace transformations together with assumptions about expected detector behavior.
+
+| Operator | Relation | Transformation |
+| --- | --- | --- |
+| `ErrorWording` | Invariance | Replaces a supported file-not-found error message with equivalent wording |
+| `RenameIDs` | Invariance | Consistently renames event identifiers and structured references |
+| `ResolveSingleError` | Sensitivity | Replaces a sole terminal tool error with a synthetic success |
+
+The first two operators are enabled by default.
+
+`ResolveSingleError` is an explicit opt-in operator intended specifically for detectors of any recorded tool error. It does not simulate actual agent recovery.
+
+Custom mutation operators can implement the `Operator` protocol, allowing the transformation engine to be extended without modifying the verification core.
+
+## Verification Semantics
+
+Each generated mutation produces one of three verification outcomes:
+
+| Outcome | Description |
+| --- | --- |
+| `pass` | The expected metamorphic relation is satisfied |
+| `violation` | The observed verdicts contradict the expected relation |
+| `unresolved` | The detector abstained, returned an invalid value, or encountered an execution error |
+
+The reported pass rate is calculated over decisive checks:
+
+$$
+\text{Pass Rate} =
+\frac{\text{Passed}}
+{\text{Passed} + \text{Violations}}
+$$
+
+When no decisive checks exist, the pass rate is undefined.
+
+Metamorphic consistency should not be interpreted as absolute detector correctness.
+
+For example, a detector that globally inverts its Boolean outputs can still satisfy both equality and inequality relations. Establishing directional correctness requires independently grounded behavioral evidence.
+
+Similarly, structural validity does not establish semantic validity. A transformed trace may satisfy all dependency constraints without representing a coherent or realizable agent execution.
+
+These distinctions are central to the project's verification methodology.
 
 ## Architecture
 
-- `trace.py`: immutable versioned trace schema, ordered DAG validation, call/result relationships and cascading dependency removal.
-- `mutations.py`: three deterministic operators with explicit assumptions; each generated case carries its relation and target.
-- `engine.py`: compares detector verdicts; tracks passed, violated and unresolved checks separately.
-- `minimize.py`: reduces the original trace, regenerates the corresponding mutation and retains the original violation polarity. Dependencies are preserved; this is a bounded greedy algorithm, not globally minimal.
-- `cli.py`: local CLI with JSON reports and exit codes for CI.
+MutagenX separates trace representation, transformation, verification, and reduction into independent modules.
 
-See [the design notes](DESIGN.md) for the research boundaries and [the engineering audit](AUDIT.md) for findings and the development roadmap.
+| Module | Responsibility |
+| --- | --- |
+| `trace.py` | Immutable trace representation, serialization, and dependency validation |
+| `mutations.py` | Mutation operators and behavioral assumptions |
+| `engine.py` | Detector execution and metamorphic relation evaluation |
+| `minimize.py` | Dependency-aware counterexample reduction |
+| `cli.py` | Command-line interface and report generation |
 
-## What is not implemented yet
+The architecture prioritizes deterministic execution, explicit behavioral assumptions, minimal runtime dependencies, and separation of concerns.
 
-AutoFA/OTel adapters, real evaluation datasets, cross-framework import, agentic repair, isolation, execution-backed counterfactuals, comprehensive mutation operators, benchmark claims and a dashboard. This prototype uses its own minimal JSON schema and synthetic traces.
+## Documentation
+
+- [Design Notes](DESIGN.md) — Trace representation, operator contracts, minimization, and research boundaries.
+- [Engineering Audit](AUDIT.md) — Implementation assessment, correctness considerations, and development roadmap.
+- [Examples](examples/) — Runnable verification examples and sample execution traces.
+
+As the project evolves, dedicated technical documentation will cover its internal representation, verification methodology, transformation algorithms, and integration interfaces.
+
+Significant architectural decisions will be recorded through **Architectural Decision Records (ADRs)**, documenting the context, alternatives considered, rationale, and consequences of each decision.
+
+## Research Direction
+
+MutagenX explores open problems at the intersection of software verification, program analysis, and agent reliability.
+
+| Research area | Objective |
+| --- | --- |
+| Directional metamorphic contracts | Establish detector verdict polarity using independently grounded evidence |
+| Mutation generation | Develop composable, dependency-preserving transformation operators |
+| Semantic validation | Distinguish meaningful trace transformations from merely structurally valid ones |
+| Counterexample minimization | Investigate dependency-aware delta debugging and graph slicing |
+| Trace interoperability | Support execution traces from AutoFA and other agent evaluation frameworks |
+| Detector execution | Introduce bounded execution, diagnostics, and appropriate isolation |
+| Agentic repair | Investigate counterexample-guided detector repair through validated feedback loops |
+| Experimental evaluation | Establish reproducible benchmarks, baseline comparisons, and ablation studies |
+
+A central research question is whether dependency-aware metamorphic testing can expose more detector defects than unconstrained trace mutations or conventional regression testing under comparable computational budgets.
+
+These research directions represent planned and ongoing work rather than implemented capabilities or established experimental results.
+
+## Roadmap
+
+- [x] Immutable trace representation
+- [x] Dependency graph validation
+- [x] Deterministic mutation operators
+- [x] Metamorphic verification engine
+- [x] Dependency-aware greedy minimization
+- [x] Python API and CLI
+- [x] Initial regression tests and CI configuration
+- [ ] Formal directional verification contracts
+- [ ] Property-based testing infrastructure
+- [ ] Extensible mutation and applicability contracts
+- [ ] Dependency-aware delta debugging
+- [ ] Detector execution isolation
+- [ ] NVIDIA AutoFA interoperability
+- [ ] OpenTelemetry interoperability
+- [ ] MCP-based agentic detector repair
+- [ ] Reproducible research benchmarks
+- [ ] PyPI release
+
+## Limitations
+
+MutagenX is currently an early-stage research implementation.
+
+- Metamorphic consistency does not prove detector correctness.
+- Structural validity does not guarantee semantic equivalence.
+- Offline trace transformations are not executed counterfactuals and cannot independently establish causal effects.
+- Counterexample minimization does not guarantee global minimality.
+- The current implementation supports a minimal trace schema and a limited set of mutation operators.
+- Direct interoperability with external agent evaluation frameworks is not yet available.
+
+**Security:** Detector functions execute with the host process's permissions. There is currently no execution sandbox or timeout mechanism. Only trusted detector implementations and authorized trace data should be used.
+
+## Development
+
+Clone the repository and install the development dependencies:
+
+```bash
+git clone https://github.com/shreya-mishra325/mutagenx.git
+cd mutagenx
+uv sync --locked --extra dev
+```
+
+Run the test suite:
+
+```bash
+uv run --locked pytest -q
+```
+
+Build the Python distribution:
+
+```bash
+uv build
+```
+
+### Project Structure
+
+```text
+mutagenx/
+├── .github/
+│   └── workflows/
+├── src/
+│   └── mutagenx/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── trace.py
+│       ├── mutations.py
+│       ├── engine.py
+│       ├── minimize.py
+│       └── cli.py
+├── examples/
+├── tests/
+├── DESIGN.md
+├── AUDIT.md
+├── MANIFEST.in
+├── pyproject.toml
+├── uv.lock
+└── LICENSE
+```
+
+## Contributing
+
+MutagenX welcomes contributions from software engineers, researchers, students, and developers interested in agentic AI reliability and software verification.
+
+Areas of particular interest include:
+
+- Metamorphic testing and behavioral contract design.
+- Graph algorithms and dependency-preserving transformations.
+- Counterexample minimization and program analysis.
+- Property-based testing and verification correctness.
+- Agent trace interoperability.
+- Execution isolation and performance optimization.
+- Reproducible experiments and research benchmarks.
+- Technical documentation and developer experience.
+
+Contributors can explore the [engineering roadmap](AUDIT.md#development-roadmap), browse [open issues](https://github.com/shreya-mishra325/mutagenx/issues), or propose new research and engineering directions.
+
+For substantial features or architectural changes, please open an issue describing the problem, proposed approach, and relevant design considerations before beginning implementation.
+
+Contributions should prioritize correctness, maintainability, reproducibility, and clearly documented assumptions.
+
+## Acknowledgements
+
+MutagenX is an independent open-source project inspired by [NVIDIA AutoFA](https://github.com/NVIDIA/AutoFA) and established research in metamorphic testing, mutation analysis, and automated debugging.
+
+### Research Foundations
+
+- Chen et al. *Metamorphic Testing: A Review of Challenges and Opportunities.*
+- Jia and Harman. *An Analysis and Survey of the Development of Mutation Testing.*
+- Zeller and Hildebrandt. *Simplifying and Isolating Failure-Inducing Input.*
+
+## License
+
+MutagenX is distributed under the [Apache License 2.0](LICENSE)
