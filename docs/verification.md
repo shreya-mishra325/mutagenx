@@ -6,13 +6,32 @@
 
 For every generated case, the engine calls the detector on the original and then on the mutant. It repeats the original call even when several cases share a seed. Keep detectors deterministic and free of side effects. A counter that changes with each invocation can create a violation even if the detector ignores the trace.
 
-| Observed verdicts | `same` | `flip` |
-| --- | --- | --- |
-| Equal booleans | pass | violation |
-| Unequal booleans | violation | pass |
-| Either side abstains, with otherwise valid returns | unresolved | unresolved |
-
 Return types are checked after both calls. Values such as `1` are invalid. A caught `Exception` or invalid return yields `unresolved`, clears both verdicts and stores the exception type and message in `reason`. An exception on the original prevents the mutant call. An abstention retains the other valid verdict. Generator failures and exceptions such as `SystemExit` fall outside this handling.
+
+## Permitted verdict pairs
+
+Each pair is ordered as `(original, mutant)`. A Boolean pair listed for its relation passes. Any other Boolean pair violates that relation.
+
+| Relation | Permitted pairs |
+| --- | --- |
+| `same` | `(False, False)`, `(True, True)` |
+| `flip` | `(False, True)`, `(True, False)` |
+| `positive_to_negative` | `(True, False)` |
+| `negative_to_positive` | `(False, True)` |
+| `always_positive` | `(True, True)` |
+| `always_negative` | `(False, False)` |
+
+The pure function `mutagenx.contracts.evaluate_relation(relation, before, after)` returns a Boolean for decisive pairs. If either verdict is `None` and both returns are valid, it returns `None` and the engine reports `unresolved`. Invalid verdict types raise `TypeError` in the function, even when paired with an abstention. Unsupported relation names raise `ValueError` before verdict checks and produce no detector finding.
+
+```python
+from mutagenx.contracts import evaluate_relation
+
+assert evaluate_relation("flip", False, True) is True
+assert evaluate_relation("positive_to_negative", False, True) is False
+assert evaluate_relation("always_negative", False, None) is None
+```
+
+The four single-pair relations require independent evidence for both expected verdicts. The engine cannot establish that evidence from the detector's answers. See [ADR 0006](adr/0006-formal-relation-semantics.md).
 
 ## Reading results
 
@@ -35,7 +54,7 @@ assert (inverse.before, inverse.after) == (False, True)
 assert result.outcome == inverse.outcome == "pass"
 ```
 
-The caller checks direction in the first assertion. The engine checks only that the verdict changes. Review the assumption and the trace before attributing a violation to a detector defect.
+The caller checks direction in the first assertion. The built-in `ResolveSingleError` still requests `flip`, so both detectors pass. Review the assumption and the trace before attributing a violation to a detector defect.
 
 ## CLI and cost
 
@@ -43,4 +62,4 @@ For completed runs, an empty result list or any unresolved result takes preceden
 
 For g cases, verification adds at most 2g detector calls to generation. Summarization takes O(g) time. The result list retains all mutants. The CLI builds O(g(n + m)) report containers and references even without a report path. Serializing full pairs can cost O(gS) bytes for maximum serialized trace size S. Reduction adds work per violation.
 
-See [engine.py](../src/mutagenx/engine.py), [cli.py](../src/mutagenx/cli.py) and the [audit probes](../AUDIT.md#reproducing-the-probes).
+See [contracts.py](../src/mutagenx/contracts.py), [engine.py](../src/mutagenx/engine.py), [cli.py](../src/mutagenx/cli.py) and the [contract tests](../tests/test_contracts.py).

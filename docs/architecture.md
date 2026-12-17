@@ -22,7 +22,7 @@ The [package namespace](../src/mutagenx/__init__.py) exposes the following Pytho
 | [engine](../src/mutagenx/engine.py) | `Result`, `verify`, `summarize` | Pair evaluation and aggregation |
 | [minimize](../src/mutagenx/minimize.py) | `minimize` | Candidate search using the engine's pair evaluator |
 
-The trace layer has no dependency on operators or detectors. The engine consumes the operator protocol. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.
+The trace layer has no dependency on operators or detectors. The [contracts module](../src/mutagenx/contracts.py) defines relation names and permitted verdict pairs. Mutation construction uses its validator, and the engine delegates verdict comparison to its pure evaluator. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.
 
 Both the [console script](../pyproject.toml) and [module entry point](../src/mutagenx/__main__.py) dispatch to [`cli.main`](../src/mutagenx/cli.py). The CLI selects built-ins, loads a trusted detector for `run`, and handles report I/O. The library accepts a callable directly. Both paths execute in the caller's process. See the [security policy](../SECURITY.md).
 
