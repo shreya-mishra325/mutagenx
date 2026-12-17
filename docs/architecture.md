@@ -1,0 +1,33 @@
+# Architecture
+
+MutagenX evaluates a Python detector on pairs of recorded traces. The engine works offline. It neither invokes the tools described in a trace nor replays the agent.
+
+## Data flow
+
+1. A caller constructs a [trace](trace-model.md) or loads one from JSON. Construction validates event fields and recorded dependencies.
+2. Each [operator](mutation-contracts.md) receives the same original trace. It yields zero or more independent mutations. The engine does not compose operators.
+3. [Verification](verification.md) evaluates each pair and returns an ordered list of results. A summary counts those results.
+4. A caller can [reduce a violation](minimization.md) by regenerating a mutation on progressively smaller originals. The CLI keeps the reduced pair alongside the initial result. Reduction does not alter summary counts.
+
+The [example report](../examples/brittle-report.json) shows this separation. Two checks produced two result rows. The smaller wording counterexample appears within the first row.
+
+## Interfaces and dependencies
+
+The [package namespace](../src/mutagenx/__init__.py) exposes the following Python interfaces.
+
+| Module | Public names | Responsibility |
+| --- | --- | --- |
+| [trace](../src/mutagenx/trace.py) | `Event`, `Trace` | Value objects and graph operations |
+| [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `ErrorWording`, `RenameIDs`, `ResolveSingleError` | Case generation and assumptions |
+| [engine](../src/mutagenx/engine.py) | `Result`, `verify`, `summarize` | Pair evaluation and aggregation |
+| [minimize](../src/mutagenx/minimize.py) | `minimize` | Candidate search using the engine's pair evaluator |
+
+The trace layer has no dependency on operators or detectors. The engine consumes the operator protocol. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.
+
+Both the [console script](../pyproject.toml) and [module entry point](../src/mutagenx/__main__.py) dispatch to [`cli.main`](../src/mutagenx/cli.py). The CLI selects built-ins, loads a trusted detector for `run`, and handles report I/O. The library accepts a callable directly. Both paths execute in the caller's process. See the [security policy](../SECURITY.md).
+
+## Reading the implementation
+
+The algorithm pages use `n` for events and `m` for recorded dependency references. Expected time bounds assume ordinary constant-time hash table operations and bounded strings unless stated otherwise. They describe the implementation, without benchmarking detector code.
+
+The [decision records](adr/README.md) explain trade-offs. The [audit](../AUDIT.md) records reproducible findings for the original snapshot. The [roadmap](roadmap.md) separates proposed changes from current behavior.
