@@ -260,7 +260,8 @@ Detectors should be deterministic and free of side effects to ensure reproducibl
 | `--detector` | Specify a detector as `file.py:function` |
 | `--minimize` | Reduce violating counterexamples |
 | `--report` | Export a structured JSON report |
-| `--any-error-contract` | Enable the optional tool-error sensitivity test |
+| `--any-error-contract` | Add the relative tool-error sensitivity test |
+| `--directional-any-error` | Run only the evidence-backed recorded tool error check |
 
 For additional options:
 
@@ -290,10 +291,19 @@ Mutation operators define trace transformations together with assumptions about 
 | `ErrorWording` | Invariance | Replaces a supported file-not-found error message with equivalent wording |
 | `RenameIDs` | Invariance | Consistently renames event identifiers and structured references |
 | `ResolveSingleError` | Sensitivity | Replaces a sole terminal tool error with a synthetic success |
+| `DirectionalResolveSingleError` | Positive to negative | Applies the same edit and independently checks both expected verdicts against recorded statuses |
 
 The first two operators are enabled by default.
 
 `ResolveSingleError` is an explicit opt-in operator intended specifically for detectors of any recorded tool error. It does not simulate actual agent recovery.
+
+To require a positive verdict before the edit and a negative one afterward, use `DirectionalResolveSingleError()` in Python or run the standalone check with the CLI.
+
+```bash
+uv run mutagenx run examples/trace.json --detector examples/detector.py:robust --directional-any-error
+```
+
+The [reference oracle](docs/verification.md#recorded-tool-error-evidence) reads structured tool-result statuses on each trace. It makes no claim about overall task failure. The two tool-error flags are mutually exclusive. If no single terminal error can be resolved, the standalone check generates no cases and exits with code 2.
 
 Custom mutation operators can implement the `Operator` protocol, allowing the transformation engine to be extended without modifying the verification core.
 
@@ -305,7 +315,7 @@ Each generated mutation produces one of three verification outcomes:
 | --- | --- |
 | `pass` | The expected metamorphic relation is satisfied |
 | `violation` | The observed verdicts contradict the expected relation |
-| `unresolved` | The detector abstained, returned an invalid value, or encountered an execution error |
+| `unresolved` | Required evidence was invalid or missing, or the detector abstained, returned an invalid value, or raised an exception |
 
 The reported pass rate is calculated over decisive checks:
 
@@ -321,6 +331,8 @@ Metamorphic consistency should not be interpreted as absolute detector correctne
 
 For example, a detector that globally inverts its Boolean outputs can still satisfy both equality and inequality relations. Establishing directional correctness requires independently grounded behavioral evidence.
 
+Directional results include [`evidence_status`](docs/verification.md#reading-results) to distinguish independently validated labels (`validated`), caller-defined expectations (`caller_asserted`) and failed evidence checks (`rejected`). Ordinary relative reports omit this field.
+
 Similarly, structural validity does not establish semantic validity. A transformed trace may satisfy all dependency constraints without representing a coherent or realizable agent execution.
 
 These distinctions are central to the project's verification methodology.
@@ -333,7 +345,9 @@ MutagenX separates trace representation, transformation, verification, and reduc
 | --- | --- |
 | `trace.py` | Immutable trace representation, serialization, and dependency validation |
 | `mutations.py` | Mutation operators and behavioral assumptions |
-| `engine.py` | Detector execution and metamorphic relation evaluation |
+| `contracts.py` | Relation validation and [permitted verdict pairs](docs/verification.md#permitted-verdict-pairs) |
+| `evidence.py` | Independent reference labels for recorded tool errors |
+| `engine.py` | Detector execution and result aggregation |
 | `minimize.py` | Dependency-aware counterexample reduction |
 | `cli.py` | Command-line interface and report generation |
 
@@ -374,7 +388,8 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Dependency-aware greedy minimization
 - [x] Python API and CLI
 - [x] Initial regression tests and CI configuration
-- [ ] Formal directional verification contracts
+- [x] Formal relation semantics and runtime name validation
+- [x] Evidence-backed directional check for recorded tool errors
 - [ ] Property-based testing infrastructure
 - [ ] Extensible mutation and applicability contracts
 - [ ] Dependency-aware delta debugging
@@ -436,6 +451,8 @@ mutagenx/
 │       ├── __main__.py
 │       ├── trace.py
 │       ├── mutations.py
+│       ├── contracts.py
+│       ├── evidence.py
 │       ├── engine.py
 │       ├── minimize.py
 │       └── cli.py

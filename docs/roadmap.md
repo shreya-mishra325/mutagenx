@@ -4,9 +4,9 @@ The [architecture](architecture.md) describes the current implementation. The wo
 
 ## Establish the verification contract
 
-Phase 2A introduced [six relations and runtime name validation](adr/0006-formal-relation-semantics.md). Phase 2B needs independent evidence for the expected verdicts before applying directional contracts to built-in transformations.
+Phase 2A introduced [six relations and runtime name validation](adr/0006-formal-relation-semantics.md). Phase 2B added an [opt-in directional check](adr/0007-evidence-backed-directional-contracts.md) for the presence of a recorded tool error. Its regression tests distinguish the status detector from its global complement.
 
-Further work should identify mutation variants, distinguish skipped operators from evaluated ones and separate execution failures from detector findings. Check that an inverted detector fails an independently labeled directional test and a failed import cannot be counted as a violation.
+Further work should identify mutation variants, distinguish skipped operators from evaluated ones and separate execution failures from detector findings. In particular, a failed import should never be counted as a violation.
 
 ## Build independent references
 

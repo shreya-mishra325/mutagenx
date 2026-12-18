@@ -18,11 +18,14 @@ The [package namespace](../src/mutagenx/__init__.py) exposes the following Pytho
 | Module | Public names | Responsibility |
 | --- | --- | --- |
 | [trace](../src/mutagenx/trace.py) | `Event`, `Trace` | Value objects and graph operations |
-| [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `ErrorWording`, `RenameIDs`, `ResolveSingleError` | Case generation and assumptions |
+| [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `ErrorWording`, `RenameIDs`, `ResolveSingleError`, `DirectionalResolveSingleError` | Case generation and assumptions |
+| [evidence](../src/mutagenx/evidence.py) | `ToolErrorEvidence` | Reference labels bound to an ordered trace pair |
 | [engine](../src/mutagenx/engine.py) | `Result`, `verify`, `summarize` | Pair evaluation and aggregation |
 | [minimize](../src/mutagenx/minimize.py) | `minimize` | Candidate search using the engine's pair evaluator |
 
 The trace layer has no dependency on operators or detectors. The [contracts module](../src/mutagenx/contracts.py) defines relation names and permitted verdict pairs. Mutation construction uses its validator, and the engine delegates verdict comparison to its pure evaluator. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.
+
+The evidence module depends only on trace values and the standard library. The [directional check](verification.md#recorded-tool-error-evidence) validates its evidence before calling the detector. The detector cannot supply its own reference labels through this interface.
 
 Both the [console script](../pyproject.toml) and [module entry point](../src/mutagenx/__main__.py) dispatch to [`cli.main`](../src/mutagenx/cli.py). The CLI selects built-ins, loads a trusted detector for `run`, and handles report I/O. The library accepts a callable directly. Both paths execute in the caller's process. See the [security policy](../SECURITY.md).
 

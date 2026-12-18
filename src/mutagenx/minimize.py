@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .engine import Detector, Result, evaluate
-from .mutations import Operator
+from .mutations import Operator, evidence_error
 
 
 def minimize(detector: Detector, result: Result, operator: Operator, *, max_checks: int = 1000) -> Result:
@@ -13,6 +13,9 @@ def minimize(detector: Detector, result: Result, operator: Operator, *, max_chec
     """
     if result.outcome != "violation" or result.mutation.operator != operator.name:
         raise ValueError("expected a violation and matching operator")
+    error = evidence_error(result.original, result.mutation)
+    if error:
+        raise ValueError(error)
     if max_checks < 0:
         raise ValueError("max_checks must be nonnegative")
     current = result
@@ -28,6 +31,9 @@ def minimize(detector: Detector, result: Result, operator: Operator, *, max_chec
                 continue
             checks += 1
             for mutation in operator.generate(candidate):
+                if (result.mutation.evidence is not None
+                        and mutation.operator != result.mutation.operator):
+                    continue
                 if (mutation.target, mutation.relation) != (result.mutation.target, result.mutation.relation):
                     continue
                 checked = evaluate(detector, candidate, mutation)
