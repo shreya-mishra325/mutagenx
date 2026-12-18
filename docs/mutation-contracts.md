@@ -6,7 +6,7 @@ A contract states when a transformation applies and what relation the detector s
 
 An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Mutation]` method. Each frozen `Mutation` carries the operator name, a target string, a [relation](verification.md#permitted-verdict-pairs), a transformed `trace` and an `assumption` string. The original is supplied separately to [verification](verification.md).
 
-`Mutation` validates the relation name at construction. An unsupported value such as `saem` raises `ValueError` before the detector runs for that case. The built-ins use only `same` and `flip`. A custom operator should use a single-pair relation only when independent evidence supports both expected verdicts.
+`Mutation` validates the relation name at construction. An unsupported value such as `saem` raises `ValueError` before the detector runs for that case. The optional final field `evidence` defaults to `None`. Only the reserved `directional-resolve-single-error` contract accepts `ToolErrorEvidence`. Custom single-pair relations without evidence are [reported as `caller_asserted`](verification.md#reading-results). The caller remains responsible for establishing those labels.
 
 Yield no cases for an inapplicable input. Use a finite, deterministic sequence, preserve the seed, and keep targets stable when unrelated events disappear. Use the operator's own name in each case. The protocol relies on the implementer for these properties. The engine accepts duplicates and identity edits. An exception during generation propagates to the caller.
 
@@ -30,4 +30,8 @@ Text is untouched. Use this when IDs are opaque and text contains no meaningful 
 
 The operator targets the result ID, sets status to `ok` and text to `File contents retrieved`, and leaves the call intact. It takes O(n + m) time. The intended predicate is “any recorded tool error.” The fixed text may be implausible for the tool. Changing both fields prevents attribution of a verdict change to either field alone.
 
-The CLI enables the first two operators by default and appends the third with `--any-error-contract`. The Python API uses only the supplied operators. See [mutations.py](../src/mutagenx/mutations.py) and [the verification tests](../tests/test_core.py).
+### DirectionalResolveSingleError
+
+`directional-resolve-single-error` uses the same eligibility and edit as `ResolveSingleError`. It requires `positive_to_negative` and [evidence for both recorded statuses](verification.md#recorded-tool-error-evidence). A reversed pair violates this contract even though it satisfies `flip`.
+
+The CLI enables the first two operators by default and appends the relative check with `--any-error-contract`. The mutually exclusive `--directional-any-error` runs only the directional operator. The Python API uses exactly the supplied operators. See [mutations.py](../src/mutagenx/mutations.py) and [the evidence tests](../tests/test_evidence.py).

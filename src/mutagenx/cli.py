@@ -5,7 +5,10 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-from . import Trace, ErrorWording, RenameIDs, ResolveSingleError, verify, summarize, minimize
+from . import (
+    DirectionalResolveSingleError, ErrorWording, RenameIDs, ResolveSingleError,
+    Trace, minimize, summarize, verify,
+)
 
 
 def load_detector(spec: str):
@@ -33,7 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--detector", required=True, help="trusted file.py:function; executes Python code")
     run.add_argument("--report", type=Path)
     run.add_argument("--minimize", action="store_true")
-    run.add_argument("--any-error-contract", action="store_true", help="opt into synthetic any-tool-error sensitivity test")
+    contracts = run.add_mutually_exclusive_group()
+    contracts.add_argument("--any-error-contract", action="store_true",
+                           help="add the relative any-tool-error sensitivity test")
+    contracts.add_argument("--directional-any-error", action="store_true",
+                           help="run only the status-backed check for removing a recorded error")
     args = parser.parse_args(argv)
     try:
         trace = Trace.load(args.trace)
@@ -41,7 +48,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Valid trace: {len(trace.events)} events")
             return 0
         ops = [ErrorWording(), RenameIDs()]
-        if args.any_error_contract:
+        if args.directional_any_error:
+            ops = [DirectionalResolveSingleError()]
+        elif args.any_error_contract:
             ops.append(ResolveSingleError())
         detector = load_detector(args.detector)
         results = verify(detector, trace, ops)

@@ -10,12 +10,13 @@ These records explain the architectural choices visible in MutagenX `0.1.0a1`.
 | [0004](0004-dependency-aware-reduction.md) | Dependency-aware reduction | Paired regeneration and greedy search |
 | [0005](0005-deterministic-core.md) | Deterministic core | Built-in generation and evaluation order |
 | [0006](0006-formal-relation-semantics.md) | Formal relation semantics | Runtime validation and ordered verdict pairs |
+| [0007](0007-evidence-backed-directional-contracts.md) | Evidence-backed directional contracts | Recorded tool errors and pair-specific evidence |
 
 ## Provenance
 
 Records 0001–0005 are retrospective. The initial repository commit `0284619` contains the implementation, [design notes](../../DESIGN.md) and [audit](../../AUDIT.md). The [project overview](../../README.md) also describes the implemented design. These sources establish behavior and some intent. They do not establish a historical comparison of alternatives or a formal approval process.
 
-The alternatives and rationale in those five records are retrospective analysis. Record 0006 documents the Phase 2A decision at implementation time.
+The alternatives and rationale in those five records are retrospective analysis. Records 0006 and 0007 document the Phase 2A and 2B decisions at implementation time.
 
 ## Adding a record
 

@@ -4,7 +4,7 @@
 
 ## Evaluating a pair
 
-For every generated case, the engine calls the detector on the original and then on the mutant. It repeats the original call even when several cases share a seed. Keep detectors deterministic and free of side effects. A counter that changes with each invocation can create a violation even if the detector ignores the trace.
+After any required evidence checks, the engine calls the detector on the original and then on the mutant. It repeats the original call even when several cases share a seed. Keep detectors deterministic and free of side effects. A counter that changes with each invocation can create a violation even if the detector ignores the trace.
 
 Return types are checked after both calls. Values such as `1` are invalid. A caught `Exception` or invalid return yields `unresolved`, clears both verdicts and stores the exception type and message in `reason`. An exception on the original prevents the mutant call. An abstention retains the other valid verdict. Generator failures and exceptions such as `SystemExit` fall outside this handling.
 
@@ -33,9 +33,42 @@ assert evaluate_relation("always_negative", False, None) is None
 
 The four single-pair relations require independent evidence for both expected verdicts. The engine cannot establish that evidence from the detector's answers. See [ADR 0006](adr/0006-formal-relation-semantics.md).
 
+## Recorded tool error evidence
+
+Use `DirectionalResolveSingleError` when a positive verdict means that at least one recorded tool result has status `error`. The reference oracle reads both traces independently. Message text, the detector's predictions and any unrecorded events play no role.
+
+```python
+from examples.detector import robust
+from mutagenx import DirectionalResolveSingleError, Trace, verify
+
+trace = Trace.load("examples/trace.json")
+operator = DirectionalResolveSingleError()
+correct, = verify(robust, trace, [operator])
+inverse, = verify(lambda t: not robust(t), trace, [operator])
+assert correct.outcome == "pass"
+assert inverse.outcome == "violation"
+assert correct.evidence_status == inverse.evidence_status == "validated"
+assert (inverse.before, inverse.after) == (False, True)
+evidence = inverse.mutation.evidence
+assert (evidence.expected_before, evidence.expected_after) == (True, False)
+```
+
+The engine checks the exact edit and the ordered trace values, including unrelated events. It rejects a missing label, wrong source, different predicate or contradictory relation before calling the detector. The result is `unresolved` with a reason, no observed verdicts and no accepted evidence. An inapplicable operator yields no case.
+
+Validated evidence remains available on detector errors and abstentions. Its report field `evidence` contains `predicate`, `source`, `assumptions`, `expected_before` and `expected_after`. The row's `original` and `mutant` supply the pair. See [ADR 0007](adr/0007-evidence-backed-directional-contracts.md) for the trust assumptions.
+
 ## Reading results
 
 A `Result` contains `original`, `mutation`, `before`, `after`, `outcome` and `reason`. The [JSON report](../examples/brittle-report.json) has `summary` and `results`. Each row flattens the mutation fields and calls its transformed trace `mutant`. With `--minimize`, violation rows also contain a [reduced result](minimization.md) under `minimized`.
+
+`Result.evidence_status` describes the basis of the expectation independently of `outcome`. Each report row, including a reduced result, follows the same rules.
+
+| Python value | Meaning | JSON fields |
+| --- | --- | --- |
+| `"validated"` | The reference oracle confirmed the expected labels for this pair. The detector may still violate the contract or abstain. | `evidence_status` and `evidence` |
+| `"caller_asserted"` | The caller supplied a single-pair expectation without independent validation by MutagenX. | `evidence_status` only |
+| `"rejected"` | Required evidence was missing or supplied evidence failed validation. The detector was skipped and the outcome is `unresolved`. | `evidence_status` only |
+| `None` | Ordinary relative check using `same` or `flip`. | Neither field |
 
 `summarize(results)` reports `total`, `pass`, `violation`, `unresolved` and `pass_rate`. The denominator is passes plus violations. Zero decisive checks yield Python `None` or JSON `null`. One pass and nine abstentions still give a rate of 1.0. An operator that yields nothing contributes no row, even if explicitly requested. Inspect counts and target coverage before comparing runs.
 

@@ -39,7 +39,9 @@ Checks 2 and 3 consume budget without detector calls. The [sample report](../exa
 
 Each acceptance strictly shortens the original. For deterministic, terminating detectors and finite deterministic generation, a complete unsuccessful scan establishes that no single allowed deletion with its descendants preserves the witness under the matching rule. Budget exhaustion gives no such assurance. The result records neither the stop reason nor the number of checks. A smaller valid subset may exist, and unrecorded dependencies can make a reduction misleading.
 
-Name equality is checked only at entry. Regenerated cases are matched by target and relation, without checking operator name, assumption or edit parameters. A custom generator can change the transformation. Even the built-in rename prefix can change when a conflicting ID disappears.
+For an [evidence-backed violation](verification.md#recorded-tool-error-evidence), the reducer validates the initial pair and requires the same operator during search. Each candidate must supply fresh evidence for its reduced original and regenerated mutant. The evaluator checks the same predicate, source, assumptions, edit and direction before calling the detector. Stale, missing or inconsistent evidence cannot justify a reduction.
+
+For ordinary cases, name equality is checked only at entry. Regenerated cases are matched by target and relation, without checking operator name, assumption or edit parameters. A custom generator can change the transformation. Even the built-in rename prefix can change when a conflicting ID disappears.
 
 For n starting events, the scan lengths sum to at most n(n + 1)/2. The candidate count is bounded by the smaller of that value and `max_checks`. Each candidate requires O(n + m) time for deletion plus regeneration and evaluation. A built-in has at most one matching case per candidate, though wording generation may rebuild every other matching error first. Custom iterators and detectors have no time bound.
 

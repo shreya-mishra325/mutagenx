@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Iterable, Protocol
 
-from .contracts import Relation as Relation, validate_relation
+from .contracts import Relation as Relation, evaluate_relation, validate_relation
+from .evidence import ToolErrorEvidence, tool_error_evidence
 from .trace import Trace
 
 
@@ -15,6 +16,7 @@ class Mutation:
     relation: Relation
     trace: Trace
     assumption: str
+    evidence: ToolErrorEvidence | None = None
 
     def __post_init__(self) -> None:
         validate_relation(self.relation)
@@ -73,3 +75,38 @@ class ResolveSingleError:
         yield Mutation(self.name, e.id, "flip",
                        trace.replace_event(e.id, status="ok", text="File contents retrieved"),
                        "Detector means any recorded tool error; exactly one error becomes success. Synthetic, not replayed.")
+
+
+class DirectionalResolveSingleError:
+    """Require a recorded error before the synthetic edit and none afterward."""
+
+    name = "directional-resolve-single-error"
+
+    def generate(self, trace: Trace) -> Iterable[Mutation]:
+        for case in ResolveSingleError().generate(trace):
+            yield replace(
+                case,
+                operator=self.name,
+                relation="positive_to_negative",
+                evidence=tool_error_evidence(trace, case.trace),
+            )
+
+
+def evidence_error(original: Trace, mutation: Mutation) -> str | None:
+    """Check the opt-in contract before any detector calls."""
+    evidence = mutation.evidence
+    if mutation.operator != DirectionalResolveSingleError.name:
+        return None if evidence is None else "unsupported evidence contract"
+    if not isinstance(evidence, ToolErrorEvidence):
+        return "missing or invalid tool-error evidence"
+
+    # Recompute the exact edit and both labels, even for externally supplied cases.
+    expected = next(iter(DirectionalResolveSingleError().generate(original)), None)
+    if mutation != expected:
+        return "tool-error evidence or transformation does not match the original trace"
+    # Dataclass equality alone would accept integer substitutes for Boolean labels.
+    if type(evidence.expected_before) is not bool or type(evidence.expected_after) is not bool:
+        return "invalid tool-error evidence verdicts"
+    if not evaluate_relation(mutation.relation, evidence.expected_before, evidence.expected_after):
+        return "tool-error evidence contradicts the directional relation"
+    return None
