@@ -20,7 +20,7 @@ The [package namespace](../src/mutagenx/__init__.py) exposes the following Pytho
 | [trace](../src/mutagenx/trace.py) | `Event`, `Trace` | Value objects and graph operations |
 | [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `ErrorWording`, `RenameIDs`, `ResolveSingleError`, `DirectionalResolveSingleError` | Case generation and assumptions |
 | [evidence](../src/mutagenx/evidence.py) | `ToolErrorEvidence` | Reference labels bound to an ordered trace pair |
-| [engine](../src/mutagenx/engine.py) | `Result`, `verify`, `summarize` | Pair evaluation and aggregation |
+| [engine](../src/mutagenx/engine.py) | `DetectorExecution`, `Result`, `verify`, `verify_with_coverage`, `summarize` | [Execution diagnostics](verification.md#execution-diagnostics), pair evaluation, [operator coverage](verification.md#operator-coverage) and aggregation |
 | [minimize](../src/mutagenx/minimize.py) | `minimize` | Candidate search using the engine's pair evaluator |
 
 The trace layer has no dependency on operators or detectors. The [contracts module](../src/mutagenx/contracts.py) defines relation names and permitted verdict pairs. Mutation construction uses its validator, and the engine delegates verdict comparison to its pure evaluator. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.

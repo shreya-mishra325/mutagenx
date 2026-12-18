@@ -4,9 +4,44 @@
 
 ## Evaluating a pair
 
-After any required evidence checks, the engine calls the detector on the original and then on the mutant. It repeats the original call even when several cases share a seed. Keep detectors deterministic and free of side effects. A counter that changes with each invocation can create a violation even if the detector ignores the trace.
+The engine checks evidence first. Rejection prevents both calls. Otherwise it calls the detector on the original, then on the mutant unless the original raised an exception. An abstention or invalid return still allows the mutant call. The engine repeats the original call for each generated pair. Keep detectors deterministic and free of side effects.
 
-Return types are checked after both calls. Values such as `1` are invalid. A caught `Exception` or invalid return yields `unresolved`, clears both verdicts and stores the exception type and message in `reason`. An exception on the original prevents the mutant call. An abstention retains the other valid verdict. Generator failures and exceptions such as `SystemExit` fall outside this handling.
+The engine catches `Exception` around each detector call. `KeyboardInterrupt` and `SystemExit` propagate. Generator failures and detector loading are outside this boundary.
+
+## Execution diagnostics
+
+Each engine result carries two immutable `DetectorExecution` records, `original_execution` and `mutant_execution`. Each describes one side of the pair. Only two Boolean verdicts can produce a decisive verification outcome.
+
+| Execution status | Meaning | Additional field |
+| --- | --- | --- |
+| `verdict` | Exact Python `bool` | `verdict` is `True` or `False` |
+| `abstained` | Returned `None` | None |
+| `invalid_return` | Any other return, including `0` and `1` | `type_name` of the returned object |
+| `exception` | Raised an ordinary exception | `type_name` of the exception |
+| `prevented` | No call took place | `prevented_by` is `evidence_rejected` or `original_exception` |
+
+`result.to_dict(diagnostics=True)` adds `diagnostics.original` and `diagnostics.mutant`. Unused fields serialize as `null`. A manually constructed legacy `Result` may lack execution records, in which case the corresponding entries are `null`. Serialization never reruns the detector.
+
+For an unresolved pair, exceptions take precedence over invalid returns, which take precedence over abstention in `reason`. An exception or invalid return clears both legacy fields `before` and `after`. An abstention alone preserves the other verdict. The execution records retain each observed Boolean in all cases.
+
+```python
+from mutagenx import ErrorWording, Trace, verify
+
+trace = Trace.load("examples/trace.json")
+
+def detector(t):
+    if any(e.text == "FileNotFoundException" for e in t.events):
+        raise ValueError("unsupported wording")
+    return True
+
+result, = verify(detector, trace, [ErrorWording()])
+assert result.outcome == "unresolved"
+assert result.before is result.after is None
+assert result.original_execution.verdict is True
+assert result.to_dict(diagnostics=True)["diagnostics"]["mutant"]["type_name"] == "ValueError"
+```
+
+The exception reason is now the fixed string `detector raised an exception`. Even diagnostic rows omit exception messages, tracebacks and invalid return values. See [ADR 0009](adr/0009-detector-execution-diagnostics.md) for the trust boundary.
 
 ## Permitted verdict pairs
 
@@ -70,7 +105,7 @@ A `Result` contains `original`, `mutation`, `before`, `after`, `outcome` and `re
 | `"rejected"` | Required evidence was missing or supplied evidence failed validation. The detector was skipped and the outcome is `unresolved`. | `evidence_status` only |
 | `None` | Ordinary relative check using `same` or `flip`. | Neither field |
 
-`summarize(results)` reports `total`, `pass`, `violation`, `unresolved` and `pass_rate`. The denominator is passes plus violations. Zero decisive checks yield Python `None` or JSON `null`. One pass and nine abstentions still give a rate of 1.0. An operator that yields nothing contributes no row, even if explicitly requested. Inspect counts and target coverage before comparing runs.
+`summarize(results)` reports `total`, `pass`, `violation`, `unresolved` and `pass_rate`. The denominator is passes plus violations. Zero decisive checks yield Python `None` or JSON `null`. One pass and nine abstentions still give a rate of 1.0. An operator that yields nothing contributes no result row. Use coverage to identify those requests.
 
 A constant verdict satisfies every `same` case. Complementing both Boolean verdicts preserves equality and inequality, so it also preserves both kinds of check. For a directional test, supply independent evidence about which side should be positive. For example, the [any-error contract](mutation-contracts.md#resolvesingleerror) permits a direct check against the recorded statuses.
 
@@ -89,10 +124,59 @@ assert result.outcome == inverse.outcome == "pass"
 
 The caller checks direction in the first assertion. The built-in `ResolveSingleError` still requests `flip`, so both detectors pass. Review the assumption and the trace before attributing a violation to a detector defect.
 
+## Operator coverage
+
+`verify_with_coverage(detector, trace, operators)` returns the usual ordered results and a JSON-ready coverage dictionary in one run. An operator is applicable when it generates at least one mutation. Even if every generated result is unresolved, the operator is applicable.
+
+```python
+from mutagenx import Event, RenameIDs, ResolveSingleError, Trace, verify_with_coverage
+
+trace = Trace((Event("m", "message"),))
+results, coverage = verify_with_coverage(
+    lambda _: False, trace, [RenameIDs(), ResolveSingleError()]
+)
+assert len(results) == 1
+assert coverage["operator_applicability_rate"] == 0.5
+assert coverage["decisive_evaluation_rate"] == 1.0
+assert coverage["operators"][1]["reason"] == "no_tool_errors"
+```
+
+The `operators` list has one row per request, in request order. Repeated names occupy separate rows. Each row records `operator`, Boolean `applicable`, `generated_mutations`, `pass`, `violation`, `unresolved` and `reason`. The three outcome counts sum to the generated count. An applicable row has a null reason. A non-applicable row has zero counts and a reason code.
+
+| Aggregate field | Definition |
+| --- | --- |
+| `requested_operators` | Number of operator requests, including repeats |
+| `applicable_operators` | Requests with at least one generated mutation |
+| `non_applicable_operators` | Requested minus applicable operators |
+| `generated_mutations` | Sum of generated counts across requests, equal to `summary.total` |
+| `decisive_evaluation_rate` | Total passes plus violations, divided by generated mutations |
+| `operator_applicability_rate` | Applicable operators divided by requested operators |
+
+Rates with a zero denominator are `None` in Python and `null` in JSON. No requests means both coverage rates are undefined. On an empty trace with built-ins requested, applicability is zero and the decisive rate is undefined. When all generated cases are unresolved, the decisive rate is zero and the pass rate is undefined.
+
+### Non-applicability reasons
+
+| Code | Condition after generation yields no cases |
+| --- | --- |
+| `empty_trace` | Any built-in on an empty trace. Takes precedence over other reasons. |
+| `no_tool_errors` | Wording or either resolution operator finds no recorded tool error. |
+| `no_matching_error_wording` | Recorded errors exist but none has the supported wording. |
+| `multiple_tool_errors` | Either resolution operator finds more than one error. |
+| `error_has_dependents` | The sole error has a recorded dependent, preventing either resolution. |
+| `no_mutations` | Generic fallback for an empty custom generator, including subclasses and operators sharing a built-in name. |
+
+Generator exceptions propagate. Rejected evidence counts as a generated unresolved case even when the detector was never called. Coverage excludes candidate checks during minimization and internal evidence validation. See [ADR 0008](adr/0008-operator-applicability-and-coverage.md).
+
 ## CLI and cost
+
+By default `mutagenx run` prints the summary. Add `--coverage` to print a JSON object containing `summary` and `coverage`. Partial applicability alone does not change the exit code.
+
+`--report PATH` writes a full report including `results`. Add `--diagnostics` to include execution records on each result and any minimized pair. **Without a report path, `--diagnostics` prints the full report, including traces, to stdout.** Both options work with `--coverage`. Use a private path when handling sensitive traces.
 
 For completed runs, an empty result list or any unresolved result takes precedence and yields exit code 2. Otherwise a violation yields 1 and all passes yield 0. Handled input failures also exit 2. An import failure can exit 1 before any evaluation. Use a fresh report path, confirm that the report is complete and inspect diagnostics. The CLI prints the summary before writing the file.
 
-For g cases, verification adds at most 2g detector calls to generation. Summarization takes O(g) time. The result list retains all mutants. The CLI builds O(g(n + m)) report containers and references even without a report path. Serializing full pairs can cost O(gS) bytes for maximum serialized trace size S. Reduction adds work per violation.
+For g cases, verification adds at most 2g detector calls to generation and retains two fixed-size execution records per case. Summarization takes O(g) time. The result list retains all mutants. The CLI builds O(g(n + m)) report containers and references even without a report path. Serializing full pairs can cost O(gS) bytes for maximum serialized trace size S. Reduction adds work per violation.
+
+For r requests, coverage accounting takes O(r + g) time plus at most O(n + m) per skipped built-in to diagnose its reason. It retains O(r) coverage rows and temporary references to one operator's results. Coverage adds no generation or detector calls.
 
 See [contracts.py](../src/mutagenx/contracts.py), [engine.py](../src/mutagenx/engine.py), [cli.py](../src/mutagenx/cli.py) and the [contract tests](../tests/test_contracts.py).

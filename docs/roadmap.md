@@ -6,7 +6,11 @@ The [architecture](architecture.md) describes the current implementation. The wo
 
 Phase 2A introduced [six relations and runtime name validation](adr/0006-formal-relation-semantics.md). Phase 2B added an [opt-in directional check](adr/0007-evidence-backed-directional-contracts.md) for the presence of a recorded tool error. Its regression tests distinguish the status detector from its global complement.
 
-Further work should identify mutation variants, distinguish skipped operators from evaluated ones and separate execution failures from detector findings. In particular, a failed import should never be counted as a violation.
+Phase 2C added [per-request applicability and coverage](verification.md#operator-coverage). The opt-in report distinguishes empty generators from generated cases with unresolved outcomes. It reports both the fraction of requests that generated cases and the fraction of generated cases with decisive outcomes.
+
+Phase 2D added [per-trace execution diagnostics](verification.md#execution-diagnostics). Each pair records verdicts, abstentions, invalid returns, exceptions and prevented calls separately from the verification outcome. Diagnostic serialization is opt-in.
+
+Further work should identify mutation variants, support operator-specific explanations from custom generators and distinguish CLI loading failures from findings. In particular, a failed import can still exit with the same code as a violation.
 
 ## Build independent references
 

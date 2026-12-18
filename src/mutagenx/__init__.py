@@ -5,9 +5,10 @@ from .mutations import (
     ResolveSingleError,
 )
 from .evidence import ToolErrorEvidence
-from .engine import Result, verify, summarize
+from .engine import DetectorExecution, Result, verify, verify_with_coverage, summarize
 from .minimize import minimize
 
 __all__ = ["Event", "Trace", "Mutation", "Operator", "ErrorWording", "RenameIDs",
            "ResolveSingleError", "DirectionalResolveSingleError", "ToolErrorEvidence",
-           "Result", "verify", "summarize", "minimize"]
+           "DetectorExecution", "Result", "verify", "verify_with_coverage", "summarize",
+           "minimize"]

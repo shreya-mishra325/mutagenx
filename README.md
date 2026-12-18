@@ -260,6 +260,8 @@ Detectors should be deterministic and free of side effects to ensure reproducibl
 | `--detector` | Specify a detector as `file.py:function` |
 | `--minimize` | Reduce violating counterexamples |
 | `--report` | Export a structured JSON report |
+| `--coverage` | Include per-operator applicability, reasons and outcome counts |
+| `--diagnostics` | Include per-trace execution details. Without `--report`, print the full report including traces to stdout. |
 | `--any-error-contract` | Add the relative tool-error sensitivity test |
 | `--directional-any-error` | Run only the evidence-backed recorded tool error check |
 
@@ -327,6 +329,10 @@ $$
 
 When no decisive checks exist, the pass rate is undefined.
 
+To see which operators generated cases, use `verify_with_coverage()` in Python or add `--coverage` to `mutagenx run`. The [coverage report](docs/verification.md#operator-coverage) separates operator applicability from the fraction of generated cases with decisive verdicts. A run can pass even when some requested operators generated no cases.
+
+Inspect `result.original_execution` and `result.mutant_execution` to see which calls returned a verdict, abstained, failed or were prevented. Use `result.to_dict(diagnostics=True)` or `--diagnostics` to include [execution diagnostics](docs/verification.md#execution-diagnostics) in reports.
+
 Metamorphic consistency should not be interpreted as absolute detector correctness.
 
 For example, a detector that globally inverts its Boolean outputs can still satisfy both equality and inequality relations. Establishing directional correctness requires independently grounded behavioral evidence.
@@ -347,7 +353,7 @@ MutagenX separates trace representation, transformation, verification, and reduc
 | `mutations.py` | Mutation operators and behavioral assumptions |
 | `contracts.py` | Relation validation and [permitted verdict pairs](docs/verification.md#permitted-verdict-pairs) |
 | `evidence.py` | Independent reference labels for recorded tool errors |
-| `engine.py` | Detector execution and result aggregation |
+| `engine.py` | Detector execution, result aggregation and operator coverage |
 | `minimize.py` | Dependency-aware counterexample reduction |
 | `cli.py` | Command-line interface and report generation |
 
@@ -371,7 +377,7 @@ MutagenX explores open problems at the intersection of software verification, pr
 | Semantic validation | Distinguish meaningful trace transformations from merely structurally valid ones |
 | Counterexample minimization | Investigate dependency-aware delta debugging and graph slicing |
 | Trace interoperability | Support execution traces from AutoFA and other agent evaluation frameworks |
-| Detector execution | Introduce bounded execution, diagnostics, and appropriate isolation |
+| Detector execution | Introduce bounded execution and appropriate isolation |
 | Agentic repair | Investigate counterexample-guided detector repair through validated feedback loops |
 | Experimental evaluation | Establish reproducible benchmarks, baseline comparisons, and ablation studies |
 
@@ -390,8 +396,10 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Initial regression tests and CI configuration
 - [x] Formal relation semantics and runtime name validation
 - [x] Evidence-backed directional check for recorded tool errors
+- [x] Operator applicability and coverage reporting
+- [x] Per-trace detector execution diagnostics
 - [ ] Property-based testing infrastructure
-- [ ] Extensible mutation and applicability contracts
+- [ ] Custom non-applicability reasons
 - [ ] Dependency-aware delta debugging
 - [ ] Detector execution isolation
 - [ ] NVIDIA AutoFA interoperability

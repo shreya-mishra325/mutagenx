@@ -10,6 +10,8 @@ An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Muta
 
 Yield no cases for an inapplicable input. Use a finite, deterministic sequence, preserve the seed, and keep targets stable when unrelated events disappear. Use the operator's own name in each case. The protocol relies on the implementer for these properties. The engine accepts duplicates and identity edits. An exception during generation propagates to the caller.
 
+The optional [coverage report](verification.md#operator-coverage) counts actual yields. An empty custom generator receives the reason `no_mutations`. No additional method is required.
+
 ## Built-in operators
 
 ### ErrorWording

@@ -6,8 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 from . import (
-    DirectionalResolveSingleError, ErrorWording, RenameIDs, ResolveSingleError,
-    Trace, minimize, summarize, verify,
+    DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
+    Trace, minimize, summarize, verify, verify_with_coverage,
 )
 
 
@@ -35,6 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("trace")
     run.add_argument("--detector", required=True, help="trusted file.py:function; executes Python code")
     run.add_argument("--report", type=Path)
+    run.add_argument("--coverage", action="store_true",
+                     help="include operator applicability and evaluation counts")
+    run.add_argument("--diagnostics", action="store_true",
+                     help="include detector execution details, printing the full report "
+                          "including traces to stdout if --report is omitted")
     run.add_argument("--minimize", action="store_true")
     contracts = run.add_mutually_exclusive_group()
     contracts.add_argument("--any-error-contract", action="store_true",
@@ -47,27 +52,38 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             print(f"Valid trace: {len(trace.events)} events")
             return 0
-        ops = [ErrorWording(), RenameIDs()]
+        ops: list[Operator] = [ErrorWording(), RenameIDs()]
         if args.directional_any_error:
             ops = [DirectionalResolveSingleError()]
         elif args.any_error_contract:
             ops.append(ResolveSingleError())
         detector = load_detector(args.detector)
-        results = verify(detector, trace, ops)
-        report = {"summary": summarize(results), "results": []}
+        coverage = None
+        if args.coverage:
+            results, coverage = verify_with_coverage(detector, trace, ops)
+        else:
+            results = verify(detector, trace, ops)
+        summary = summarize(results)
+        header = {"summary": summary}
+        if coverage is not None:
+            header["coverage"] = coverage
+        report = {**header, "results": []}
         for result in results:
-            row = result.to_dict()
+            row = result.to_dict(diagnostics=args.diagnostics)
             if args.minimize and result.outcome == "violation":
                 op = next(op for op in ops if op.name == result.mutation.operator)
                 reduced = minimize(detector, result, op)
-                row["minimized"] = reduced.to_dict()
+                row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
             report["results"].append(row)
-        print(json.dumps(report["summary"], indent=2))
+        output = header if args.coverage else summary
+        if args.diagnostics and not args.report:
+            output = report
+        print(json.dumps(output, indent=2))
         if args.report:
             args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        if not results or report["summary"]["unresolved"]:
+        if not results or summary["unresolved"]:
             return 2
-        return int(bool(report["summary"]["violation"]))
+        return int(bool(summary["violation"]))
     except (OSError, ValueError, TypeError, ImportError, AttributeError, KeyError) as exc:
         parser.exit(2, f"Error: {exc}\n")
 
