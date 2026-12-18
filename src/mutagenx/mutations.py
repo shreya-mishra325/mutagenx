@@ -2,11 +2,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Iterable, Protocol
+from typing import Iterable, Literal, Protocol
 
 from .contracts import Relation as Relation, evaluate_relation, validate_relation
-from .evidence import ToolErrorEvidence, tool_error_evidence
-from .trace import Trace
+from .evidence import ToolErrorEvidence, has_recorded_tool_error, tool_error_evidence
+from .trace import Event, Trace
+
+NonApplicabilityReason = Literal[
+    "empty_trace",
+    "no_tool_errors",
+    "no_matching_error_wording",
+    "multiple_tool_errors",
+    "error_has_dependents",
+    "no_mutations",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,18 +68,25 @@ class RenameIDs:
                        "Event IDs are opaque and not embedded as semantic references in text.")
 
 
+def _resolution_target(trace: Trace) -> Event | NonApplicabilityReason:
+    errors = (e for e in trace.events if e.kind == "tool_result" and e.status == "error")
+    error = next(errors, None)
+    if error is None:
+        return "no_tool_errors"
+    if next(errors, None) is not None:
+        return "multiple_tool_errors"
+    if any(error.id in event.depends_on for event in trace.events):
+        return "error_has_dependents"
+    return error
+
+
 class ResolveSingleError:
     """Synthetic sensitivity test for an 'any tool error' detector only."""
     name = "resolve-single-error"
 
     def generate(self, trace: Trace) -> Iterable[Mutation]:
-        errors = [e for e in trace.events if e.kind == "tool_result" and e.status == "error"]
-        if len(errors) != 1:
-            return
-        e = errors[0]
-        # Restrict to terminal tool results; no recorded downstream dependency may
-        # contradict the synthetic replacement. This does not prove semantic validity.
-        if any(e.id in later.depends_on for later in trace.events):
+        e = _resolution_target(trace)
+        if isinstance(e, str):
             return
         yield Mutation(self.name, e.id, "flip",
                        trace.replace_event(e.id, status="ok", text="File contents retrieved"),
@@ -90,6 +106,24 @@ class DirectionalResolveSingleError:
                 relation="positive_to_negative",
                 evidence=tool_error_evidence(trace, case.trace),
             )
+
+
+def non_applicability_reason(operator: Operator, trace: Trace) -> NonApplicabilityReason:
+    """Explain an exhausted, empty generation without invoking the operator again."""
+    # A custom operator can share a built-in name or override its generation rules.
+    if type(operator) not in (
+        ErrorWording, RenameIDs, ResolveSingleError, DirectionalResolveSingleError
+    ):
+        return "no_mutations"
+    if not trace.events:
+        return "empty_trace"
+    if type(operator) is ErrorWording:
+        return "no_matching_error_wording" if has_recorded_tool_error(trace) else "no_tool_errors"
+    if type(operator) in (ResolveSingleError, DirectionalResolveSingleError):
+        target = _resolution_target(trace)
+        if isinstance(target, str):
+            return target
+    return "no_mutations"
 
 
 def evidence_error(original: Trace, mutation: Mutation) -> str | None:

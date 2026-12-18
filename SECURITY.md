@@ -10,4 +10,6 @@ The CLI imports the specified detector module before looking up the callable. Bo
 
 There is no sandbox, execution timeout or enforced limit on trace size, generated cases or report size. A minimization budget limits deletion attempts only. Use authorized, bounded inputs and an appropriately restricted environment.
 
-Reports can contain full original and transformed traces, reduced pairs and exception messages. Choose a new private output path distinct from the input. Writes can overwrite an existing file and are not atomic. Inspect and redact any output before sharing.
+Reports can contain full original and transformed traces and reduced pairs. Detector call diagnostics omit exception messages, tracebacks and invalid return values, but type names can still reveal details. Detector output and loading errors can expose sensitive data. With `--diagnostics` and no `--report`, the full report goes to stdout.
+
+Choose a new private output path distinct from the input. Writes can overwrite an existing file and are not atomic. Inspect and redact any output before sharing.
