@@ -38,6 +38,12 @@ Run `uv run --locked --extra dev pytest -q tests/properties --hypothesis-seed=27
 - For performance or research claims, include the baseline, inputs, environment, measurement procedure, budgets and limitations. Separate structural checks from semantic review.
 - Update the relevant [guide](docs/architecture.md) and add a [decision record](docs/adr/README.md#adding-a-record) for significant architectural choices.
 
+## AI-assisted development
+
+MutagenX has been developed with assistance from AI coding tools, including OpenAI Codex. The maintainer retains responsibility for architectural decisions, code review, testing, licensing compliance and releases.
+
+AI-assisted contributions are welcome, provided contributors understand, verify and take responsibility for their changes.
+
 ## Pull requests
 
 Link the issue when applicable. Summarize the change, its limitations and the checks you ran. Identify anything you could not verify. Review the diff for unrelated edits and sensitive data. Use synthetic examples in public discussions, fixtures and reports.
