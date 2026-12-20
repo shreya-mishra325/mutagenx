@@ -22,7 +22,9 @@ Phase 3 added [property tests and independent reference models](testing.md). The
 
 Phase 4A addressed D1, D2, D7 and D8 from [Engineering Audit 0002](audits/0002-engineering-audit.md). [Strict v1 decoding](trace-model.md#decoding-and-compatibility) rejects repeated JSON keys, non-integer versions, unknown fields and noncanonical Python values. Completion and external metadata remain outside the v1 schema.
 
-Further work includes validating custom cases and preserving operator identity during reduction, checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to multiple matching targets and custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
+Phase 4B addressed D3 with [runtime mutation validation](adr/0013-runtime-mutation-contract-validation.md). Verification rejects malformed or unchanged pairs and checks each case against its producing request before detector execution.
+
+Phase 4C should preserve producer identity during reduction and test target and relation matching independently (D4 and T1). Further work includes checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
 
 ## Prepare for external evaluation
 

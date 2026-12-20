@@ -4,7 +4,11 @@
 
 ## Evaluating a pair
 
-The engine checks evidence first. Rejection prevents both calls. Otherwise it calls the detector on the original, then on the mutant unless the original raised an exception. An abstention or invalid return still allows the mutant call. The engine repeats the original call for each generated pair. Keep detectors deterministic and free of side effects.
+`verify` and `verify_with_coverage` validate the original before generation. Each request supplies a name and a callable `generate` returning an iterable. Both paths check each yielded case against the name captured before generation. Direct `mutagenx.engine.evaluate(detector, trace, mutation)` checks the same [structural rules](mutation-contracts.md#runtime-validation) for the pair. It has no producer to check against.
+
+A structural error raises `mutagenx.MutationContractError` before either call for that case. Verification stops without returning partial results or coverage. Earlier valid cases may already have invoked the detector. Exceptions raised by the generator itself propagate.
+
+After structural validation the engine checks evidence. Rejection produces a generated, unresolved result and prevents both calls. Otherwise it calls the detector on the original, then on the mutant unless the original raised an exception. An abstention or invalid return still allows the mutant call. The engine repeats the original call for each accepted pair. Keep detectors deterministic and free of side effects.
 
 The engine catches `Exception` around each detector call. `KeyboardInterrupt` and `SystemExit` propagate. Generator failures and detector loading are outside this boundary.
 
@@ -165,7 +169,7 @@ Rates with a zero denominator are `None` in Python and `null` in JSON. No reques
 | `error_has_dependents` | The sole error has a recorded dependent, preventing either resolution. |
 | `no_mutations` | Generic fallback for an empty custom generator, including subclasses and operators sharing a built-in name. |
 
-Generator exceptions propagate. Rejected evidence counts as a generated unresolved case even when the detector was never called. Coverage excludes candidate checks during minimization and internal evidence validation. See [ADR 0008](adr/0008-operator-applicability-and-coverage.md).
+Coverage excludes candidate checks during minimization and internal evidence validation. See [ADR 0008](adr/0008-operator-applicability-and-coverage.md).
 
 ## CLI and cost
 
@@ -193,8 +197,10 @@ Only trusted detectors are supported. Module code can write its own output, muta
 
 ### Cost
 
+Checking for identity can compare all events and dependencies, taking O(n + m) time per pair for bounded strings. Verification processes one request at a time and temporarily retains references to that request's results.
+
 For g cases, verification adds at most 2g detector calls to generation and retains two fixed-size execution records per case. Summarization takes O(g) time. The result list retains all mutants. The CLI builds O(g(n + m)) report containers and references even without a report path. Serializing full pairs can cost O(gS) bytes for maximum serialized trace size S. Reduction adds work per violation.
 
-For r requests, coverage accounting takes O(r + g) time plus at most O(n + m) per skipped built-in to diagnose its reason. It retains O(r) coverage rows and temporary references to one operator's results. Coverage adds no generation or detector calls.
+For r requests, coverage accounting takes O(r + g) time plus at most O(n + m) per skipped built-in to diagnose its reason. It retains O(r) coverage rows. Coverage adds no generation or detector calls.
 
 See [contracts.py](../src/mutagenx/contracts.py), [engine.py](../src/mutagenx/engine.py), [cli.py](../src/mutagenx/cli.py) and the [contract tests](../tests/test_contracts.py).

@@ -18,6 +18,23 @@ NonApplicabilityReason = Literal[
 ]
 
 
+class MutationContractError(ValueError):
+    """An operator request or mutation violates the structural contract."""
+
+
+def require_text(value: object, field: str) -> str:
+    """Keep opaque identifiers and assumptions verbatim after validation."""
+    if type(value) is not str or not value.strip():
+        raise MutationContractError(f"{field}: expected a nonblank string")
+    return value
+
+
+def require_trace(value: object, field: str) -> None:
+    """Accept only the immutable trace value type."""
+    if type(value) is not Trace:
+        raise MutationContractError(f"{field}: expected a Trace")
+
+
 @dataclass(frozen=True, slots=True)
 class Mutation:
     operator: str
@@ -28,7 +45,23 @@ class Mutation:
     evidence: ToolErrorEvidence | None = None
 
     def __post_init__(self) -> None:
-        validate_relation(self.relation)
+        validate_mutation(self)
+
+
+def validate_mutation(mutation: Mutation) -> None:
+    """Check retained fields independently of the seed and directional evidence."""
+    if type(mutation) is not Mutation:
+        raise MutationContractError("expected a Mutation")
+    require_text(mutation.operator, "operator")
+    require_text(mutation.target, "target")
+    require_text(mutation.assumption, "assumption")
+    require_trace(mutation.trace, "mutant trace")
+    if type(mutation.relation) is not str:
+        raise MutationContractError("unsupported relation: expected a string")
+    try:
+        validate_relation(mutation.relation)
+    except ValueError as exc:
+        raise MutationContractError(str(exc)) from exc
 
 
 class Operator(Protocol):
