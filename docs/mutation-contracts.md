@@ -6,11 +6,18 @@ A contract states when a transformation applies and what relation the detector s
 
 An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Mutation]` method. Each frozen `Mutation` carries the operator name, a target string, a [relation](verification.md#permitted-verdict-pairs), a transformed `trace` and an `assumption` string. The original is supplied separately to [verification](verification.md).
 
-`Mutation` validates the relation name at construction. An unsupported value such as `saem` raises `ValueError` before the detector runs for that case. The optional final field `evidence` defaults to `None`. Only the reserved `directional-resolve-single-error` contract accepts `ToolErrorEvidence`. Custom single-pair relations without evidence are [reported as `caller_asserted`](verification.md#reading-results). The caller remains responsible for establishing those labels.
+Yield a finite, deterministic sequence and keep targets stable when unrelated events disappear. Yield nothing for an inapplicable input. Duplicate cases and repeated requests remain separate. An empty custom generator receives the [coverage reason](verification.md#operator-coverage) `no_mutations`.
 
-Yield no cases for an inapplicable input. Use a finite, deterministic sequence, preserve the seed, and keep targets stable when unrelated events disappear. Use the operator's own name in each case. The protocol relies on the implementer for these properties. The engine accepts duplicates and identity edits. An exception during generation propagates to the caller.
+## Runtime validation
 
-The optional [coverage report](verification.md#operator-coverage) counts actual yields. An empty custom generator receives the reason `no_mutations`. No additional method is required.
+Phase 4B rejects malformed cases with `mutagenx.MutationContractError`, a subclass of `ValueError`. The following rules apply to built-in and custom operators.
+
+- Use exact `Mutation` and `Trace` values. Extend the operator protocol through a custom generator. Subclasses of the value types and objects with similar attributes are rejected.
+- Use plain, nonblank `str` values for the operator name, target and assumption. Whitespace-only values fail. Matching is literal, with no trimming or case folding. The relation must be a plain string naming one of the [six supported relations](verification.md#permitted-verdict-pairs).
+- Each case must name the producer as declared at the start of the request. Targets are operator-defined. Event IDs, the rename wildcard `*` and symbolic targets such as `section:summary` are valid.
+- Every mutant must differ from its original by trace value, even for `same`. That relation concerns verdicts. A freshly decoded copy of the original is an identity transformation and raises the same error as returning the original object.
+
+Construction validates the case fields. [Evaluation](verification.md#evaluating-a-pair) rechecks them and compares the traces. The optional `evidence` field defaults to `None` and has a separate policy. Only the reserved `directional-resolve-single-error` contract accepts `ToolErrorEvidence`. Custom single-pair relations without evidence are [reported as `caller_asserted`](verification.md#reading-results). The caller remains responsible for the expected labels, the meaning of the target and the relevance of the edit. See [ADR 0013](adr/0013-runtime-mutation-contract-validation.md).
 
 ## Built-in operators
 

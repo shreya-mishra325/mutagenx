@@ -36,6 +36,8 @@ The [graph reference](../tests/properties/reference.py) builds outgoing adjacenc
 
 [Operator tests](../tests/properties/test_operators.py) predict the ordered targets, relations, entire edited event tuples and reasons for empty requests. The rename model derives the prefix from the longest initial underscore run following `mut`. The resolution model checks reachability from the sole error. Independent evidence checks read both sides' structured result statuses and compare the bound traces, source and predicate. Rejected evidence must cause zero detector calls.
 
+[Custom case regressions](../tests/test_mutation_validation.py) check malformed values, request attribution, call order, evidence handling and serialized rows. The [generated checks](../tests/properties/test_mutation_validation.py) compare each seed with a separately decoded equal copy. They then append a message and vary only the producer name. Both invalid cases must cause zero calls. Repeating the valid request must preserve its symbolic target, call sequence and coverage rows.
+
 These checks establish properties of recorded structure and specified edits. They cannot establish that the trace was feasible, that dependencies are complete or that a synthetic tool success demonstrates recovery.
 
 ## Verification and coverage

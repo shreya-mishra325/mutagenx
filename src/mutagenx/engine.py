@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
-from typing import Callable, Literal
+from typing import Callable, Iterator, Literal
 
 from .contracts import evaluate_relation
 from .trace import Trace
-from .mutations import Mutation, Operator, evidence_error, non_applicability_reason
+from .mutations import (
+    Mutation, MutationContractError, Operator, evidence_error, non_applicability_reason,
+    require_text, require_trace, validate_mutation,
+)
 
 Detector = Callable[[Trace], bool | None]
 Outcome = Literal["pass", "violation", "unresolved"]
@@ -67,6 +70,12 @@ class Result:
 
 
 def evaluate(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
+    """Validate a pair and evaluate its contract without producer context."""
+    require_trace(trace, "original trace")
+    validate_mutation(mutation)
+    if trace == mutation.trace:
+        raise MutationContractError("mutant trace must differ from the original")
+
     error = evidence_error(trace, mutation)
     if error:
         # Never attach rejected evidence to a different pair in the report.
@@ -108,8 +117,33 @@ def evaluate(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
                   original_execution=original, mutant_execution=mutant)
 
 
+def _batches(
+    detector: Detector, trace: Trace, operators: list[Operator]
+) -> Iterator[tuple[Operator, str, list[Result]]]:
+    require_trace(trace, "original trace")
+    for operator in operators:
+        name = require_text(getattr(operator, "name", None), "operator name")
+        generate = getattr(operator, "generate", None)
+        if not callable(generate):
+            raise MutationContractError("operator must define a callable generate method")
+        generated = generate(trace)
+        try:
+            cases = iter(generated)
+        except TypeError as exc:
+            raise MutationContractError("generate must return an iterable of mutations") from exc
+        batch = []
+        for mutation in cases:
+            if type(mutation) is not Mutation:
+                raise MutationContractError("operator must yield Mutation instances")
+            if mutation.operator != name:
+                raise MutationContractError("mutation operator does not match its producer")
+            batch.append(evaluate(detector, trace, mutation))
+        yield operator, name, batch
+
+
 def verify(detector: Detector, trace: Trace, operators: list[Operator]) -> list[Result]:
-    return [evaluate(detector, trace, m) for op in operators for m in op.generate(trace)]
+    """Evaluate each valid case in request order, then generation order."""
+    return [result for _, _, batch in _batches(detector, trace, operators) for result in batch]
 
 
 def summarize(results: list[Result]) -> dict:
@@ -126,14 +160,13 @@ def verify_with_coverage(
     results: list[Result] = []
     rows = []
     applicable = decisive = 0
-    for operator in operators:
-        batch = verify(detector, trace, [operator])
+    for operator, name, batch in _batches(detector, trace, operators):
         results.extend(batch)
         counts = summarize(batch)
         applicable += bool(batch)
         decisive += counts["pass"] + counts["violation"]
         rows.append({
-            "operator": operator.name,
+            "operator": name,
             "applicable": bool(batch),
             "generated_mutations": len(batch),
             "pass": counts["pass"],
