@@ -10,6 +10,12 @@ The CLI imports the specified detector module before looking up the callable. Bo
 
 There is no sandbox, execution timeout or enforced limit on trace size, generated cases or report size. A minimization budget limits deletion attempts only. Use authorized, bounded inputs and an appropriately restricted environment.
 
-Reports can contain full original and transformed traces and reduced pairs. Detector call diagnostics omit exception messages, tracebacks and invalid return values, but type names can still reveal details. Detector output and loading errors can expose sensitive data. With `--diagnostics` and no `--report`, the full report goes to stdout.
+The CLI omits exception messages and tracebacks from handled trace, loading, internal verification and report errors. Detector call diagnostics omit invalid return values, but type names can still reveal details. Module code and dependencies can print sensitive data directly or exit with their own status. Argument errors can echo command-line values. Keep secrets out of arguments.
 
-Choose a new private output path distinct from the input. Writes can overwrite an existing file and are not atomic. Inspect and redact any output before sharing.
+## Report files
+
+Reports can contain full original and transformed traces and reduced pairs. With `--diagnostics` and no `--report`, the full report goes to stdout. Inspect and redact output before sharing.
+
+Use a fresh path in a private, trusted directory, distinct from the trace and detector. Replacement can overwrite existing files, including inputs named as outputs. It replaces a destination symlink itself and does not retain the old file's permissions. Failed runs can leave stale reports. Check the [exit code and run output](docs/verification.md#exit-codes-and-report-handling) before consuming a report.
+
+Temporary files hold report data in the destination directory. A crash or a failed cleanup can leave them behind. Atomic replacement depends on filesystem support and does not ensure persistence after a crash.
