@@ -26,6 +26,10 @@ python -m pytest -q
 
 The [CI workflow](.github/workflows/ci.yml) also runs the packaged tests against an installed wheel. For packaging changes, build with `uv build` and check that the source archive contains any required fixtures. Local pytest runs add `src` to the import path and can miss packaging omissions.
 
+## Property tests
+
+Run `uv run --locked --extra dev pytest -q tests/properties --hypothesis-seed=271828` to explore a second seed. Report the seed, versions and smallest failing example. Keep expected results independent of the algorithm under test. Generate valid traces and malformed inputs separately. See the [testing guide](docs/testing.md) for the default seed, input bounds and reference models.
+
 ## Preparing a change
 
 - Work on a focused branch. Follow PEP 8, annotate public interfaces and document exceptional cases. Explain new dependencies or compatibility changes.

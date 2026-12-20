@@ -17,3 +17,5 @@ build/
 !.env.example
 /report.json
 .DS_Store
+
+.hypothesis/

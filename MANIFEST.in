@@ -1,3 +1,3 @@
 include DESIGN.md AUDIT.md uv.lock
 include examples/trace.json examples/detector.py examples/brittle-report.json
-include tests/test_core.py
+recursive-include tests *.py
