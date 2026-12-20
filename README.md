@@ -274,15 +274,16 @@ uv run mutagenx run --help
 
 ### Exit Codes
 
-For completed verification runs:
-
 | Code | Meaning |
 | --- | --- |
-| `0` | All generated checks passed |
+| `0` | Trace validation succeeded, or at least one check ran and all passed |
 | `1` | One or more violations without unresolved checks |
-| `2` | Unresolved checks or no generated cases |
+| `2` | Invalid arguments or trace, unresolved checks, or no generated cases |
+| `3` | Detector loading failed |
+| `4` | JSON serialization or report writing failed |
+| `5` | Internal failure during verification, minimization or result construction |
 
-Input and detector-loading errors may also produce nonzero exit codes. Use the generated report to distinguish verification results from execution failures.
+An unresolved check takes precedence over a violation. An internal failure stops the run before publication. Codes 4 and 5 suppress the CLI summary. Report publication replaces the destination after closing a temporary file in the same directory. If the destination is a symbolic link, the new report replaces the link and leaves its target unchanged. See [exit precedence and report handling](docs/verification.md#exit-codes-and-report-handling).
 
 ## Mutation Operators
 

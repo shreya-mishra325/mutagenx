@@ -10,11 +10,13 @@ Phase 2C added [per-request applicability and coverage](verification.md#operator
 
 Phase 2D added [per-trace execution diagnostics](verification.md#execution-diagnostics). Each pair records verdicts, abstentions, invalid returns, exceptions and prevented calls separately from the verification outcome. Diagnostic serialization is opt-in.
 
-Further work should identify mutation variants, support operator-specific explanations from custom generators and distinguish CLI loading failures from findings. In particular, a failed import can still exit with the same code as a violation.
+Phase 2E added [CLI exit semantics and atomic report replacement](adr/0010-cli-failure-semantics-and-reporting-integrity.md). Subprocess tests distinguish loading and report failures from completed evaluations. Fault injection checks that failed writes preserve earlier reports.
+
+Further work should identify mutation variants and support operator-specific explanations from custom generators.
 
 ## Build independent references
 
-Define decoding, metadata and completion rules before extending the trace schema. Compare graph operations with an independent reachability implementation on generated DAGs. Test each operator's exact edit and verify seed preservation. Exercise CLI failure paths in subprocesses.
+Define decoding, metadata and completion rules before extending the trace schema. Compare graph operations with an independent reachability implementation on generated DAGs. Test each operator's exact edit and verify seed preservation.
 
 Use these references to evaluate reduction. Record the detector, input, configuration, variant, budget and stop reason for replay. On small traces, enumerate valid subsets to measure the gap between greedy and minimum size. Compare only witnesses preserving the same verdict pair and transformation.
 

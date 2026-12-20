@@ -4,14 +4,38 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
+import sys
+from enum import IntEnum
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
 from . import (
     DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
     Trace, minimize, summarize, verify, verify_with_coverage,
 )
+from .engine import Detector
 
 
-def load_detector(spec: str):
+class ExitCode(IntEnum):
+    """Process status for a completed CLI command."""
+
+    SUCCESS = 0
+    VIOLATION = 1
+    INVALID_OR_UNRESOLVED = 2
+    DETECTOR_LOAD_FAILURE = 3
+    REPORT_FAILURE = 4
+    INTERNAL_FAILURE = 5
+
+
+def _detector_spec(spec: str) -> str:
+    if not all(spec.rpartition(":")):
+        raise argparse.ArgumentTypeError("expected path/to/detector.py:function")
+    return spec
+
+
+def load_detector(spec: str) -> Detector:
+    """Import a trusted Python module and look up its detector callable."""
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
         raise ValueError("use path/to/detector.py:function")
@@ -26,6 +50,61 @@ def load_detector(spec: str):
     return detector
 
 
+def _write_report(path: Path, report: dict) -> None:
+    """Publish a complete JSON report by replacing the destination after close."""
+    payload = json.dumps(report, indent=2) + "\n"
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                delete=False) as stream:
+            temporary = Path(stream.name)
+            if stream.write(payload) != len(payload):
+                raise OSError("incomplete report write")
+        os.replace(temporary, path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _evaluate_run(
+    args: argparse.Namespace, trace: Trace, detector: Detector
+) -> tuple[dict, dict, ExitCode]:
+    """Prepare the report, stdout content and verification status before publication."""
+    ops: list[Operator] = [ErrorWording(), RenameIDs()]
+    if args.directional_any_error:
+        ops = [DirectionalResolveSingleError()]
+    elif args.any_error_contract:
+        ops.append(ResolveSingleError())
+    coverage = None
+    if args.coverage:
+        results, coverage = verify_with_coverage(detector, trace, ops)
+    else:
+        results = verify(detector, trace, ops)
+    summary = summarize(results)
+    header = {"summary": summary}
+    if coverage is not None:
+        header["coverage"] = coverage
+    report = {**header, "results": []}
+    for result in results:
+        row = result.to_dict(diagnostics=args.diagnostics)
+        if args.minimize and result.outcome == "violation":
+            op = next(op for op in ops if op.name == result.mutation.operator)
+            reduced = minimize(detector, result, op)
+            row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
+        report["results"].append(row)
+    output = header if args.coverage else summary
+    if args.diagnostics and not args.report:
+        output = report
+    if not results or summary["unresolved"]:
+        status = ExitCode.INVALID_OR_UNRESOLVED
+    elif summary["violation"]:
+        status = ExitCode.VIOLATION
+    else:
+        status = ExitCode.SUCCESS
+    return report, output, status
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mutagenx", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -33,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("trace")
     run = sub.add_parser("run", help="verify a trusted detector")
     run.add_argument("trace")
-    run.add_argument("--detector", required=True, help="trusted file.py:function; executes Python code")
+    run.add_argument("--detector", type=_detector_spec, required=True,
+                     help="trusted file.py:function; executes Python code")
     run.add_argument("--report", type=Path)
     run.add_argument("--coverage", action="store_true",
                      help="include operator applicability and evaluation counts")
@@ -49,43 +129,34 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         trace = Trace.load(args.trace)
-        if args.command == "check":
-            print(f"Valid trace: {len(trace.events)} events")
-            return 0
-        ops: list[Operator] = [ErrorWording(), RenameIDs()]
-        if args.directional_any_error:
-            ops = [DirectionalResolveSingleError()]
-        elif args.any_error_contract:
-            ops.append(ResolveSingleError())
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
+        print("Error: cannot read or validate trace", file=sys.stderr)
+        return ExitCode.INVALID_OR_UNRESOLVED
+    if args.command == "check":
+        print(f"Valid trace: {len(trace.events)} events")
+        return ExitCode.SUCCESS
+
+    try:
         detector = load_detector(args.detector)
-        coverage = None
-        if args.coverage:
-            results, coverage = verify_with_coverage(detector, trace, ops)
-        else:
-            results = verify(detector, trace, ops)
-        summary = summarize(results)
-        header = {"summary": summary}
-        if coverage is not None:
-            header["coverage"] = coverage
-        report = {**header, "results": []}
-        for result in results:
-            row = result.to_dict(diagnostics=args.diagnostics)
-            if args.minimize and result.outcome == "violation":
-                op = next(op for op in ops if op.name == result.mutation.operator)
-                reduced = minimize(detector, result, op)
-                row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
-            report["results"].append(row)
-        output = header if args.coverage else summary
-        if args.diagnostics and not args.report:
-            output = report
-        print(json.dumps(output, indent=2))
+    except Exception:
+        print("Error: cannot load detector", file=sys.stderr)
+        return ExitCode.DETECTOR_LOAD_FAILURE
+
+    try:
+        report, output, status = _evaluate_run(args, trace, detector)
+    except Exception:
+        print("Error: internal verification failure", file=sys.stderr)
+        return ExitCode.INTERNAL_FAILURE
+
+    try:
+        rendered = json.dumps(output, indent=2)
         if args.report:
-            args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-        if not results or summary["unresolved"]:
-            return 2
-        return int(bool(summary["violation"]))
-    except (OSError, ValueError, TypeError, ImportError, AttributeError, KeyError) as exc:
-        parser.exit(2, f"Error: {exc}\n")
+            _write_report(args.report, report)
+    except Exception:
+        print("Error: cannot write report", file=sys.stderr)
+        return ExitCode.REPORT_FAILURE
+    print(rendered)
+    return status
 
 
 if __name__ == "__main__":
