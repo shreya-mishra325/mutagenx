@@ -301,3 +301,22 @@ def test_atomic_failure_preserves_previous_bytes(tmp_path, monkeypatch, capsys, 
         assert replacements == [((EXAMPLES / "brittle-report.json").read_bytes(), b"original bytes")]
     else:
         assert not replacements
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"schema_version":true,"events":[]}',
+    b'{"schema_version":1.0,"events":[]}',
+    b'{"schema_version":1,"events":[],"events":[]}',
+    b'{"schema_version":1,"events":[{"id":"a","kind":"message","kind":"final"}]}',
+    b'{"schema_version":1,"events":[],"sensitive":NaN}',
+])
+def test_strict_decoding_prevents_module_initialization(tmp_path, raw):
+    path = tmp_path / "trace.json"
+    path.write_bytes(raw)
+    module = tmp_path / "marker.py"
+    module.write_text("raise SystemExit(17)")
+    for args in [("check", path), ("run", path, "--detector", f"{module}:detect")]:
+        process = invoke(*args)
+        assert process.returncode == 2
+        assert process.stdout == ""
+        assert process.stderr == "Error: cannot read or validate trace\n"

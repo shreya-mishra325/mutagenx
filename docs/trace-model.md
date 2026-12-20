@@ -4,7 +4,7 @@ A `Trace` holds a tuple of `Event` values in recorded order. Both are frozen, sl
 
 ## Schema version 1
 
-`Trace.load(path)` reads UTF-8 JSON and passes the decoded object to `Trace.from_dict`. Supply an integer `schema_version` of `1` and an `events` array. See the [example input](../examples/trace.json).
+`Trace.load(path)` reads UTF-8 JSON. The root object requires exactly two fields, an integer `schema_version` of `1` and an `events` array. Each event object accepts only the fields in the table. See the [example input](../examples/trace.json).
 
 | Event field | Rule |
 | --- | --- |
@@ -18,6 +18,18 @@ A `Trace` holds a tuple of `Event` values in recorded order. Both are frozen, sl
 A call can have zero or one result. Additional dependencies on a result are allowed. Empty traces, unfinished calls and multiple or nonterminal `final` events are valid. Streaming results for a single call are unsupported.
 
 `to_dict()` creates fresh dictionaries and lists with all defaults filled in. A round trip preserves a valid trace value. It can change the original JSON representation.
+
+## Decoding and compatibility
+
+Phase 4A closes the v1 field set. Unknown fields at either level are rejected. Keep external metadata separately. Versions such as `true`, `1.0`, `1e0` and `"1"` are invalid even if conversion or numeric comparison would give 1.
+
+`Trace.load` checks the decoded key names of every JSON object before a later value can overwrite an earlier one. Repeated keys fail even with identical values or different escape spellings. The parser rejects `NaN`, `Infinity` and `-Infinity`. Use this entry point when the source is JSON. `Trace.from_dict` cannot recover duplicate keys discarded upstream.
+
+`Trace.from_dict` accepts plain Python dictionaries with exact string keys, lists for arrays and the exact built-in integer for the version. The decoder constructs fresh event and dependency tuples. Direct construction uses `Trace(tuple_of_events)` and `Event(..., depends_on=tuple_of_ids)`. Retained strings, tuples and event instances must have exact types `str`, `tuple` and `Event`. Subclasses and wrappers such as `collections.UserString` are rejected. Convert compatible application values to these types explicitly before construction.
+
+Schema and graph errors raise `ValueError`. Event errors include zero-based locations such as `events[2].depends_on[0]`. Unknown fields identify the containing object. Parser errors occur before event indexing. A duplicate-key error names the repeated field only for known schema keys. Invalid UTF-8 and malformed syntax retain the standard `UnicodeDecodeError` and `JSONDecodeError` subclasses of `ValueError`. File access errors propagate as `OSError`. The CLI reports a fixed trace error on stderr and exits 2 before importing a detector.
+
+See [ADR 0012](adr/0012-strict-trace-decoding-and-immutable-value-boundaries.md) for the rationale.
 
 ## Validation and deletion
 
@@ -42,6 +54,6 @@ Validation and either edit take expected O(n + m) time for edits within the trac
 
 A missing edge can leave a later message referring to a removed result. The validator cannot infer this dependency from text. Order alone also does not imply causality.
 
-The decoder accepts `true` and `1.0` as versions because they compare equal to 1. It ignores extra root fields and keeps the last duplicate JSON key. Event constructor errors can raise `TypeError`, a non-object root can raise `AttributeError`, and invariant violations raise `ValueError`. Preserve original inputs separately when provenance matters.
+The loader reads the entire input into memory. There are no application-level size or nesting limits. Frozen records prevent accidental edits through ordinary APIs. Python code running in the same process can bypass these protections. Preserve original inputs separately when provenance matters.
 
 See [trace.py](../src/mutagenx/trace.py) and the [independent graph check](../AUDIT.md#reproducing-the-probes).
