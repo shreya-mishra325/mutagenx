@@ -399,7 +399,7 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Evidence-backed directional check for recorded tool errors
 - [x] Operator applicability and coverage reporting
 - [x] Per-trace detector execution diagnostics
-- [ ] Property-based testing infrastructure
+- [x] Property-based testing and independent reference models
 - [ ] Custom non-applicability reasons
 - [ ] Dependency-aware delta debugging
 - [ ] Detector execution isolation
@@ -437,6 +437,8 @@ Run the test suite:
 ```bash
 uv run --locked --extra dev pytest -q
 ```
+
+The [testing guide](docs/testing.md) describes the generated traces, exhaustive small-graph checks, independent verification models and how to replay a failing seed.
 
 Build the Python distribution:
 

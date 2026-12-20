@@ -16,9 +16,9 @@ Further work should identify mutation variants and support operator-specific exp
 
 ## Build independent references
 
-Define decoding, metadata and completion rules before extending the trace schema. Compare graph operations with an independent reachability implementation on generated DAGs. Test each operator's exact edit and verify seed preservation.
+Phase 3 added [property tests and independent reference models](testing.md). These compare removal with graph traversal, predict built-in edits and coverage, and check greedy reduction against exhaustive valid subsets on small inputs. A fixed example demonstrates a two-event gap between a completed greedy search and the minimum witness.
 
-Use these references to evaluate reduction. Record the detector, input, configuration, variant, budget and stop reason for replay. On small traces, enumerate valid subsets to measure the gap between greedy and minimum size. Compare only witnesses preserving the same verdict pair and transformation.
+Define decoding, metadata and completion rules before extending the trace schema. Extend reduction comparisons to multiple matching targets and custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
 
 ## Prepare for external evaluation
 
