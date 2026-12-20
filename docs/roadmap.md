@@ -18,7 +18,11 @@ Further work should identify mutation variants and support operator-specific exp
 
 Phase 3 added [property tests and independent reference models](testing.md). These compare removal with graph traversal, predict built-in edits and coverage, and check greedy reduction against exhaustive valid subsets on small inputs. A fixed example demonstrates a two-event gap between a completed greedy search and the minimum witness.
 
-Define decoding, metadata and completion rules before extending the trace schema. Extend reduction comparisons to multiple matching targets and custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
+## Harden verification boundaries
+
+Phase 4A addressed D1, D2, D7 and D8 from [Engineering Audit 0002](audits/0002-engineering-audit.md). [Strict v1 decoding](trace-model.md#decoding-and-compatibility) rejects repeated JSON keys, non-integer versions, unknown fields and noncanonical Python values. Completion and external metadata remain outside the v1 schema.
+
+Further work includes validating custom cases and preserving operator identity during reduction, checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to multiple matching targets and custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
 
 ## Prepare for external evaluation
 

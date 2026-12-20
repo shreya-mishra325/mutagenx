@@ -20,7 +20,13 @@ For a failure, record the revision, Python and Hypothesis versions, platform, se
 
 [Strategies](../tests/properties/strategies.py) construct valid inputs directly. IDs include Unicode, opaque strings and identifiers beginning with `mut_`. Ordered DAGs contain up to 12 vertices. Each vertex selects a subset of earlier vertices as prerequisites. Pending tool calls may remain unfinished. Results select one pending call, record its dependency and carry an explicit `ok` or `error` status. A second family opens one to three calls before generating their results in a permutation. Text and status vary independently.
 
-Malformed dictionaries are generated separately. They exercise duplicate IDs and dependencies, missing, forward, cyclic and self references, invalid call links, repeated results and invalid statuses. Round trips cover schema-v1 values produced by the serializer. They do not establish a strict decoding policy for arbitrary JSON. For example, the decoder currently accepts `true` as version 1. See the [audit](../AUDIT.md#trace-model-and-graph-invariants).
+Malformed dictionaries are generated separately. They exercise duplicate IDs and dependencies, missing, forward, cyclic and self references, invalid call links, repeated results and invalid statuses.
+
+## Strict trace decoding
+
+The [decoder regressions](../tests/test_decoding.py) exercise raw JSON, decoded objects and direct value construction. They cover repeated keys, nonstandard numbers, exact schema versions, malformed containers, field locations and mutable lookalikes. The [CLI tests](../tests/test_cli.py) use a module that exits 17 on import. Invalid input must exit 2 with the fixed diagnostic before that module runs.
+
+The [decoding properties](../tests/properties/test_decoding.py) insert a duplicate field into a generated event. Ordinary JSON decoding would produce the original dictionary, so the test sends the raw text through `Trace.load`. Other properties change one result field to an invalid type and omit supported defaults from valid traces. Mutating the input arrays after decoding must leave the trace value and its hash unchanged. See the [v1 compatibility policy](trace-model.md#decoding-and-compatibility).
 
 ## Graph and mutation checks
 

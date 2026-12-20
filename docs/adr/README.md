@@ -15,12 +15,13 @@ These records explain the architectural choices visible in MutagenX `0.1.0a1`.
 | [0009](0009-detector-execution-diagnostics.md) | Detector execution diagnostics | Per-trace outcomes, call order and exception handling |
 | [0010](0010-cli-failure-semantics-and-reporting-integrity.md) | CLI failure semantics and reporting integrity | Exit precedence, detector loading and atomic replacement |
 | [0011](0011-property-based-testing-and-independent-reference-models.md) | Property-based testing and independent reference models | Finite domains, independent expectations and replay |
+| [0012](0012-strict-trace-decoding-and-immutable-value-boundaries.md) | Strict trace decoding and immutable value boundaries | Unique JSON keys, closed v1 schema and exact Python value types |
 
 ## Provenance
 
 Records 0001–0005 are retrospective. The initial repository commit `0284619` contains the implementation, [design notes](../../DESIGN.md) and [audit](../../AUDIT.md). The [project overview](../../README.md) also describes the implemented design. These sources establish behavior and some intent. They do not establish a historical comparison of alternatives or a formal approval process.
 
-The alternatives and rationale in those five records are retrospective analysis. Records 0006–0011 document the Phase 2A–2E and Phase 3 decisions at implementation time.
+The alternatives and rationale in those five records are retrospective analysis. Records 0006–0012 document the decisions from Phase 2A through Phase 4A at implementation time.
 
 ## Adding a record
 
