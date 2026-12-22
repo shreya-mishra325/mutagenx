@@ -5,16 +5,20 @@ import argparse
 import importlib.util
 import json
 import os
+import platform
 import sys
+from dataclasses import asdict
 from enum import IntEnum
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from . import (
     DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
-    Trace, minimize, summarize, verify, verify_with_coverage,
+    Trace, __version__, minimize, minimize_with_stats, summarize, verify, verify_with_coverage,
 )
 from .engine import Detector
+from .minimize import DEFAULT_MAX_CHECKS
 
 
 class ExitCode(IntEnum):
@@ -36,6 +40,10 @@ def _detector_spec(spec: str) -> str:
 
 def load_detector(spec: str) -> Detector:
     """Execute one snapshot of a trusted .py file and look up its detector."""
+    return _load_detector_snapshot(spec)[0]
+
+
+def _load_detector_snapshot(spec: str) -> tuple[Detector, bytes]:
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
         raise ValueError("use path/to/detector.py:function")
@@ -47,12 +55,34 @@ def load_detector(spec: str) -> Detector:
         raise ValueError("cannot load detector")
     module = importlib.util.module_from_spec(module_spec)
     # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
-    code = compile(source.read_bytes(), module.__file__, "exec", dont_inherit=True)
+    snapshot = source.read_bytes()
+    code = compile(snapshot, module.__file__, "exec", dont_inherit=True)
     exec(code, module.__dict__)
     detector = getattr(module, name)
     if not callable(detector):
         raise ValueError("detector is not callable")
-    return detector
+    return detector, snapshot
+
+
+def _manifest(
+    args: argparse.Namespace, trace: Trace, raw: bytes, source: bytes
+) -> dict:
+    """Record input identities from the decoded and compiled snapshots only."""
+    canonical = json.dumps(trace.to_dict(), sort_keys=True, ensure_ascii=True,
+                           separators=(",", ":")).encode("ascii")
+    return {
+        "schema_version": 1,
+        "mutagenx_version": __version__,
+        "python_version": platform.python_version(),
+        "trace": {"raw_sha256": sha256(raw).hexdigest(),
+                  "canonical_sha256": sha256(canonical).hexdigest()},
+        "detector": {"source_sha256": sha256(source).hexdigest(),
+                     "callable": args.detector.rpartition(":")[2]},
+        "configuration": {
+            "minimize": args.minimize, "max_checks": args.max_checks,
+            "coverage": args.coverage, "diagnostics": args.diagnostics, "stats": args.stats,
+        },
+    }
 
 
 def _check_report_destination(path: Path, inputs: tuple[Path, Path]) -> None:
@@ -88,7 +118,7 @@ def _write_report(path: Path, report: dict, inputs: tuple[Path, Path]) -> None:
 
 
 def _evaluate_run(
-    args: argparse.Namespace, trace: Trace, detector: Detector
+    args: argparse.Namespace, trace: Trace, detector: Detector, manifest: dict | None
 ) -> tuple[dict, dict, ExitCode]:
     """Prepare the report, stdout content and verification status before publication."""
     ops: list[Operator] = [ErrorWording(), RenameIDs()]
@@ -96,6 +126,8 @@ def _evaluate_run(
         ops = [DirectionalResolveSingleError()]
     elif args.any_error_contract:
         ops.append(ResolveSingleError())
+    if manifest is not None:
+        manifest["operators"] = [op.name for op in ops]
     coverage = None
     if args.coverage:
         results, coverage = verify_with_coverage(detector, trace, ops)
@@ -105,24 +137,53 @@ def _evaluate_run(
     header = {"summary": summary}
     if coverage is not None:
         header["coverage"] = coverage
-    report = {**header, "results": []}
-    for result in results:
+    rows = []
+    searches = []
+    for index, result in enumerate(results):
         row = result.to_dict(diagnostics=args.diagnostics)
         if args.minimize and result.outcome == "violation":
             op = next(op for op in ops if op.name == result.mutation.operator)
-            reduced = minimize(detector, result, op)
+            if args.stats or manifest is not None:
+                reduced, work = minimize_with_stats(detector, result, op, max_checks=args.max_checks)
+                searches.append({"result_index": index, **asdict(work)})
+            else:
+                reduced = minimize(detector, result, op, max_checks=args.max_checks)
             row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
-        report["results"].append(row)
-    output = header if args.coverage else summary
-    if args.diagnostics and not args.report:
-        output = report
+        rows.append(row)
     if not results or summary["unresolved"]:
         status = ExitCode.INVALID_OR_UNRESOLVED
+        outcome = "unresolved"
+        reason = "unresolved_cases" if results else "no_cases"
     elif summary["violation"]:
         status = ExitCode.VIOLATION
+        outcome, reason = "violation", "violations_found"
     else:
         status = ExitCode.SUCCESS
+        outcome, reason = "pass", "all_passed"
+    if manifest is not None:
+        manifest["execution"] = {
+            "outcome": outcome, "exit_code": int(status), "stop_reason": reason,
+            "reductions": [{"result_index": s["result_index"], "stop_reason": s["stop_reason"]}
+                           for s in searches],
+        }
+        header["manifest"] = manifest
+    if args.stats:
+        header["stats"] = {
+            "verification_detector_calls": sum(r.detector_calls for r in results),
+            "minimization_detector_calls": sum(s["detector_calls"] for s in searches),
+            "reductions": searches,
+        }
+    report = {**header, "results": rows}
+    output = header if args.coverage or args.stats or args.manifest else summary
+    if args.diagnostics and not args.report:
+        output = report
     return report, output, status
+
+
+def _budget(value: str) -> int:
+    if not value.isascii() or not value.isdecimal():
+        raise argparse.ArgumentTypeError("expected a nonnegative integer")
+    return int(value)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,14 +202,24 @@ def main(argv: list[str] | None = None) -> int:
                      help="include detector execution details, printing the full report "
                           "including traces to stdout if --report is omitted")
     run.add_argument("--minimize", action="store_true")
+    run.add_argument("--max-checks", type=_budget, metavar="N",
+                     help=f"deletions per violation with --minimize (default {DEFAULT_MAX_CHECKS})")
+    run.add_argument("--manifest", action="store_true", help="include input hashes and run metadata")
+    run.add_argument("--stats", action="store_true", help="include detector calls and reduction work")
     contracts = run.add_mutually_exclusive_group()
     contracts.add_argument("--any-error-contract", action="store_true",
                            help="add the relative any-tool-error sensitivity test")
     contracts.add_argument("--directional-any-error", action="store_true",
                            help="run only the status-backed check for removing a recorded error")
     args = parser.parse_args(argv)
+    if args.command == "run":
+        if args.max_checks is not None and not args.minimize:
+            parser.error("--max-checks requires --minimize")
+        if args.max_checks is None:
+            args.max_checks = DEFAULT_MAX_CHECKS
     try:
-        trace = Trace.load(args.trace)
+        raw = Path(args.trace).read_bytes()
+        trace = Trace.from_bytes(raw)
     except (OSError, ValueError, TypeError, AttributeError, KeyError, RecursionError):
         print("Error: cannot read or validate trace", file=sys.stderr)
         return ExitCode.INVALID_OR_UNRESOLVED
@@ -169,13 +240,15 @@ def main(argv: list[str] | None = None) -> int:
             return ExitCode.REPORT_FAILURE
 
     try:
-        detector = load_detector(args.detector)
+        detector, source = _load_detector_snapshot(args.detector)
     except Exception:
         print("Error: cannot load detector", file=sys.stderr)
         return ExitCode.DETECTOR_LOAD_FAILURE
 
     try:
-        report, output, status = _evaluate_run(args, trace, detector)
+        manifest = _manifest(args, trace, raw, source) if args.manifest else None
+        del raw, source
+        report, output, status = _evaluate_run(args, trace, detector, manifest)
     except Exception:
         print("Error: internal verification failure", file=sys.stderr)
         return ExitCode.INTERNAL_FAILURE

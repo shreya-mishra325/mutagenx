@@ -11,6 +11,18 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
+keywords = ["metamorphic testing", "agent traces", "failure detection"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Repository = "https://github.com/shreya-mishra325/mutagenx"
+Documentation = "https://github.com/shreya-mishra325/mutagenx/tree/main/docs"
+Issues = "https://github.com/shreya-mishra325/mutagenx/issues"
+Changelog = "https://github.com/shreya-mishra325/mutagenx/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [

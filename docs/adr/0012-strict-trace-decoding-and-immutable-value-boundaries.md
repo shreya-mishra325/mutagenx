@@ -1,6 +1,6 @@
 # 0012. Strict trace decoding and immutable value boundaries
 
-Status — Implemented in Phase 4A.
+Status - Implemented in Phase 4A.
 
 ## Context
 

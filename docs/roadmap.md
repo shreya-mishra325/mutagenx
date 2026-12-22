@@ -1,8 +1,12 @@
 # Development roadmap
 
-The [architecture](architecture.md) describes the current implementation. The work below is proposed. The [audit](../AUDIT.md#development-roadmap) gives the original acceptance criteria and the [design notes](../DESIGN.md#next-milestone) describe the research priorities.
+The [architecture](architecture.md) describes the current implementation. The [original audit](../AUDIT.md#development-roadmap) and [design notes](../DESIGN.md#next-milestone) give the engineering and research priorities behind this roadmap.
 
-## Establish the verification contract
+## Implemented capabilities
+
+### Verification contracts and reporting
+
+The Python API and CLI apply deterministic operators to immutable traces with ordered dependencies. [Greedy minimization](minimization.md) removes events and their recorded descendants, then regenerates the mutation on the smaller trace.
 
 Phase 2A introduced [six relations and runtime name validation](adr/0006-formal-relation-semantics.md). Phase 2B added an [opt-in directional check](adr/0007-evidence-backed-directional-contracts.md) for the presence of a recorded tool error. Its regression tests distinguish the status detector from its global complement.
 
@@ -12,13 +16,11 @@ Phase 2D added [per-trace execution diagnostics](verification.md#execution-diagn
 
 Phase 2E added [CLI exit semantics and atomic report replacement](adr/0010-cli-failure-semantics-and-reporting-integrity.md). Subprocess tests distinguish loading and report failures from completed evaluations. Fault injection checks that failed writes preserve earlier reports.
 
-Further work should identify mutation variants and support operator-specific explanations from custom generators.
-
-## Build independent references
+### Independent reference checks
 
 Phase 3 added [property tests and independent reference models](testing.md). These compare removal with graph traversal, predict built-in edits and coverage, and check greedy reduction against exhaustive valid subsets on small inputs. A fixed example demonstrates a two-event gap between a completed greedy search and the minimum witness.
 
-## Harden verification boundaries
+### Trace, witness and file integrity
 
 Phase 4A addressed D1, D2, D7 and D8 from [Engineering Audit 0002](audits/0002-engineering-audit.md). [Strict v1 decoding](trace-model.md#decoding-and-compatibility) rejects repeated JSON keys, non-integer versions, unknown fields and noncanonical Python values. Completion and external metadata remain outside the v1 schema.
 
@@ -28,13 +30,40 @@ Phase 4C addressed D4 and T1 with [witness validation](adr/0014-counterexample-w
 
 Phase 4D addressed D5 and D6 with [detector source snapshots and report destination checks](adr/0015-detector-source-integrity-and-report-destination-safety.md). The CLI compiles the entry point directly and checks for aliases of both inputs before detector loading and report publication.
 
-Further work includes comparing custom variants once variant identity is specified. Record the detector, dependencies, input, configuration, variant, budget and stop reason for replay.
+### Reproducibility and synthetic evaluation
 
-## Prepare for external evaluation
+Phases 5A, 5B and 6A added a [versioned CLI manifest](reproducibility.md), [search accounting](minimization.md#work-accounting) and [synthetic evaluations](evaluation.md). The manifest identifies the raw and canonical trace, detector entry point, operator requests and settings. Work statistics distinguish detector calls from deletion attempts. Three hand-authored scenarios exercise wording, identifier changes and inverted verdicts.
 
-Two lines of investigation can proceed once the contracts are explicit.
+## Initial public alpha requirements
 
-- **Execution.** Measure detector calls, peak memory and report size on controlled graph families. Compare targeted generation and streamed reporting against the reference cases. Test timeouts and crashes before batch execution. Treat isolation of untrusted code as a separate security requirement.
-- **Trace interchange.** Inspect authorized examples before designing AutoFA or OpenTelemetry mappings. Account for lost fields and missing dependencies. Distinguish missing observations from evidence of absence.
+The [changelog](../CHANGELOG.md) lists `0.1.0a1` as unreleased.
 
-Before making comparative claims, freeze held-out task families and independent labels. Compare with random mutation and ordinary regression testing at equal detector-call budgets. Report applicability, semantic validity, defect detection, false alarms and computational cost separately. Evaluate any future automated repair against held-out cases with unchanged contracts.
+- [x] Build the source distribution and wheel. Validate metadata, license files, packaged tests, examples and documentation links.
+- [x] Run the packaged tests locally against the installed wheel on Python 3.11 through 3.15. Check legacy report compatibility and run the examples and replay procedure without development dependencies.
+- [ ] Complete independent review and hosted CI for the release candidate. Check the installed wheel across the supported Python matrix.
+- [ ] Verify registry name availability, possible CLI name collisions and publishing permissions.
+- [ ] Publish the approved alpha to PyPI and verify installation from the index.
+
+## Post-release planned development
+
+### Mutation contracts, replay and reduction
+
+- Support custom non-applicability reasons and composable, dependency-preserving transformations. Specify semantic preconditions and independent evidence for additional directional predicates.
+- Identify stable mutation variants and fixed parameters separately from values recomputed during reduction. Record imported dependency provenance for replay. The current operator name, target and relation can describe multiple edits.
+- Investigate dependency-aware delta debugging and graph slicing. Compare reduction orders with exhaustive valid subsets on small inputs while preserving the witness. Report completed searches separately from budget exhaustion.
+
+### Execution and scalability
+
+- Measure detector calls, peak memory and report size on controlled graph families. Compare targeted generation and streamed reporting against the reference cases.
+- Define independent generator and detector invocation limits, hard timeouts and termination reasons. Test worker crashes and timeouts before batch use. Preserve deterministic result ordering under parallel execution.
+- Isolate detector execution in a worker process for fault containment. Evaluate sandboxing separately before accepting untrusted code.
+
+### Trace interoperability
+
+Inspect authorized examples before building NVIDIA AutoFA and OpenTelemetry adapters. Specify version handling, provenance, completion and missing dependencies. Document lost fields and distinguish missing observations from evidence of absence. Define how to represent streaming and multipart tool results before extending the current schema.
+
+### Research benchmarks and repair
+
+- Build reproducible research benchmarks from independently labeled traces and detector defects. Freeze held-out task families. Compare with random mutation and ordinary regression testing at equal detector-call budgets, including ablations of individual techniques.
+- Report applicability, structural and reviewed semantic validity, defect detection, false alarms, abstentions, reduction size and computational cost separately. Publish input generators, measurements and environment details.
+- Investigate optional MCP-based agentic detector repair after establishing reproducible baselines. Evaluate proposed repairs on held-out cases with unchanged verification contracts.

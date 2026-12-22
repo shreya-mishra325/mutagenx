@@ -1,6 +1,6 @@
 # 0013. Runtime mutation contract validation
 
-Status — Implemented in Phase 4B.
+Status - Implemented in Phase 4B.
 
 ## Context
 

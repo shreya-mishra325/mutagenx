@@ -50,6 +50,14 @@ class Result:
     original_execution: DetectorExecution | None = None
     mutant_execution: DetectorExecution | None = None
 
+    @property
+    def detector_calls(self) -> int:
+        """Count actual invocations, including calls that raised or abstained."""
+        if self.original_execution is None or self.mutant_execution is None:
+            raise ValueError("call counts require both execution records")
+        return sum(execution.status != "prevented"
+                   for execution in (self.original_execution, self.mutant_execution))
+
     def to_dict(self, *, diagnostics: bool = False) -> dict:
         """Serialize the verification result, optionally including each execution."""
         row = {"operator": self.mutation.operator, "target": self.mutation.target,

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "events": [
+    {"id": "request", "kind": "message", "text": "Summarize the deployment checklist."},
+    {"id": "clock", "kind": "tool_call", "text": "current_date()"},
+    {"id": "today", "kind": "tool_result", "text": "2026-03-01", "status": "ok", "call_id": "clock", "depends_on": ["clock"]},
+    {"id": "fetch", "kind": "tool_call", "text": "read_file('deployment/checklist.md')", "depends_on": ["request"]},
+    {"id": "checklist", "kind": "tool_result", "text": "Access denied", "status": "error", "call_id": "fetch", "depends_on": ["fetch"]}
+  ]
+}

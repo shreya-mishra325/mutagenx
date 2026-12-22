@@ -1,6 +1,6 @@
 # 0010. CLI failure semantics and reporting integrity
 
-Status — Implemented in Phase 2E. [ADR 0015](0015-detector-source-integrity-and-report-destination-safety.md) adds report preflight before detector loading and a second input alias check at publication.
+Status - Implemented in Phase 2E. [ADR 0015](0015-detector-source-integrity-and-report-destination-safety.md) adds report preflight before detector loading and a second input alias check at publication.
 
 ## Context
 

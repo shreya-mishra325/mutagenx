@@ -4,7 +4,7 @@
 
 At entry the reducer captures the requested name and checks the [original and mutant](mutation-contracts.md#runtime-validation). The result must name that operator, report a violation and contain two exact Boolean verdicts that violate its relation. Any supplied execution records must confirm those verdicts. The reducer validates the evidence and checks any supplied evidence status. Legacy results may omit diagnostics and status.
 
-An inconsistent witness or negative budget raises `ValueError`. Structural contract errors raise its subclass `MutationContractError`. A zero budget still validates the witness, then returns it unchanged. Entry validation never calls the detector.
+An inconsistent witness or invalid budget raises `ValueError`. The budget must be an exact nonnegative Python `int`. Booleans, integer subclasses and floats are rejected. Structural contract errors raise `MutationContractError`, a subclass of `ValueError`. A zero budget still validates the witness, then returns it unchanged. Entry validation never calls the detector.
 
 ## Search algorithm
 
@@ -39,9 +39,24 @@ assert (reduced.before, reduced.after) == (True, False)
 
 Checks 2 and 3 consume budget without detector calls. The [sample report](../examples/brittle-report.json) shows the same reduced pair using the default budget.
 
+## Work accounting
+
+Use `reduced, stats = minimize_with_stats(detector, result, operator, max_checks=1000)` for a witness and immutable `ReductionStats`. The CLI exposes the same measurements with `--minimize --stats`. Set `--max-checks N` to change the budget independently for each violation. The original `minimize` function still returns only the witness.
+
+| Field | Unit |
+| --- | --- |
+| `attempted_deletions` | Smaller originals tried, including those that generate nothing |
+| `generated_candidates` | Mutations actually yielded during regeneration, including identity mismatches |
+| `evaluated_candidates` | Structurally valid matches sent for evidence checking and evaluation, including rejected evidence |
+| `accepted_reductions` | Smaller witnesses adopted by the search |
+| `detector_calls` | Calls during this search, including faults and abstentions, excluding prevented calls and initial verification |
+| `stop_reason` | `search_complete` after a full unsuccessful scan, otherwise `budget_exhausted` when another deletion was pending |
+
+Completing a scan exactly on the last check counts as completion. Accepting a deletion on that check can require another scan and thus exhaust the budget. An empty seed has no pending deletions. In the example above, four checks accept two reductions and exhaust the budget. Six checks complete the search with the same four detector calls.
+
 ## Guarantees and bounds
 
-Each acceptance strictly shortens the original. For deterministic, terminating detectors and finite deterministic generation, a complete unsuccessful scan establishes that no single allowed deletion with its descendants preserves the witness under the matching rule. Budget exhaustion gives no such assurance. The result records neither the stop reason nor the number of checks. A smaller valid subset may exist, and unrecorded dependencies can make a reduction misleading.
+Each acceptance strictly shortens the original. For deterministic, terminating detectors and finite deterministic generation, a complete unsuccessful scan establishes that no single allowed deletion with its descendants preserves the witness under the matching rule. Budget exhaustion gives no such assurance. A smaller valid subset may exist, and unrecorded dependencies can make a reduction misleading.
 
 For an [evidence-backed violation](verification.md#recorded-tool-error-evidence), the reducer validates the initial pair and requires the same operator during search. Each candidate must supply fresh evidence for its reduced original and regenerated mutant. The evaluator checks the same predicate, source, assumptions, edit and direction before calling the detector. Stale, missing or inconsistent evidence cannot justify a reduction.
 

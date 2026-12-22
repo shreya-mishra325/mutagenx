@@ -1,6 +1,6 @@
 # 0007. Evidence-backed directional contracts
 
-Status — Implemented in Phase 2B. Extends [ADR 0006](0006-formal-relation-semantics.md).
+Status - Implemented in Phase 2B. Extends [ADR 0006](0006-formal-relation-semantics.md).
 
 ## Context
 
