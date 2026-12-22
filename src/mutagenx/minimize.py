@@ -1,21 +1,43 @@
 """Dependency-aware greedy reduction of a metamorphic violation pair."""
 from __future__ import annotations
 
-from .engine import Detector, Result, evaluate
-from .mutations import Operator, evidence_error
+from .contracts import evaluate_relation
+from .engine import Detector, DetectorExecution, Result, _evaluate_valid_pair, _evidence_status
+from .mutations import Operator, evidence_error, generate_cases, require_text, validate_pair
 
 
-def minimize(detector: Detector, result: Result, operator: Operator, *, max_checks: int = 1000) -> Result:
-    """Regenerate the same mutation on each reduced seed, never edit one side alone.
-
-    Retain the original polarity pair and target. This is a bounded greedy reducer,
-    not a globally minimal result or a proof of semantic equivalence.
-    """
-    if result.outcome != "violation" or result.mutation.operator != operator.name:
+def _validate_witness(result: Result, name: str) -> None:
+    """Check the recorded violation without replaying either detector call."""
+    if not isinstance(result, Result):
+        raise ValueError("expected a verification result")
+    validate_pair(result.original, result.mutation)
+    if result.outcome != "violation" or result.mutation.operator != name:
         raise ValueError("expected a violation and matching operator")
+    if (type(result.before) is not bool or type(result.after) is not bool
+            or evaluate_relation(result.mutation.relation, result.before, result.after)):
+        raise ValueError("expected Boolean verdicts that violate the relation")
+    for execution, verdict in ((result.original_execution, result.before),
+                               (result.mutant_execution, result.after)):
+        if execution is not None and (
+            not isinstance(execution, DetectorExecution)
+            or execution.status != "verdict" or execution.verdict is not verdict
+        ):
+            raise ValueError("execution record contradicts the violation")
     error = evidence_error(result.original, result.mutation)
     if error:
         raise ValueError(error)
+    if (result.evidence_status is not None
+            and result.evidence_status != _evidence_status(result.mutation)):
+        raise ValueError("evidence status contradicts the mutation")
+
+
+def minimize(detector: Detector, result: Result, operator: Operator, *, max_checks: int = 1000) -> Result:
+    """Greedily reduce a violation while retaining its contract and ordered verdicts.
+
+    Each attempted deletion costs one check regardless of the number of cases.
+    """
+    name = require_text(getattr(operator, "name", None), "operator name")
+    _validate_witness(result, name)
     if max_checks < 0:
         raise ValueError("max_checks must be nonnegative")
     current = result
@@ -30,13 +52,13 @@ def minimize(detector: Detector, result: Result, operator: Operator, *, max_chec
             if len(candidate.events) == len(current.original.events):
                 continue
             checks += 1
-            for mutation in operator.generate(candidate):
-                if (result.mutation.evidence is not None
-                        and mutation.operator != result.mutation.operator):
+            for mutation in generate_cases(operator, candidate):
+                validate_pair(candidate, mutation)
+                if (mutation.operator != name
+                        or mutation.target != result.mutation.target
+                        or mutation.relation != result.mutation.relation):
                     continue
-                if (mutation.target, mutation.relation) != (result.mutation.target, result.mutation.relation):
-                    continue
-                checked = evaluate(detector, candidate, mutation)
+                checked = _evaluate_valid_pair(detector, candidate, mutation)
                 if (checked.outcome == "violation" and
                     (checked.before, checked.after) == (result.before, result.after)):
                     current = checked

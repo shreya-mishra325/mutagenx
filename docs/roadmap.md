@@ -24,7 +24,9 @@ Phase 4A addressed D1, D2, D7 and D8 from [Engineering Audit 0002](audits/0002-e
 
 Phase 4B addressed D3 with [runtime mutation validation](adr/0013-runtime-mutation-contract-validation.md). Verification rejects malformed or unchanged pairs and checks each case against its producing request before detector execution.
 
-Phase 4C should preserve producer identity during reduction and test target and relation matching independently (D4 and T1). Further work includes checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
+Phase 4C addressed D4 and T1 with [witness validation](adr/0014-counterexample-witness-integrity.md) and [independent fault-injection checks](testing.md#test-effectiveness-and-packaging). Reduction preserves the operator name, target, relation and ordered verdicts of a violation.
+
+Further work includes checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
 
 ## Prepare for external evaluation
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Iterable, Literal, Protocol
+from typing import Iterable, Iterator, Literal, Protocol
 
 from .contracts import Relation as Relation, evaluate_relation, validate_relation
 from .evidence import ToolErrorEvidence, has_recorded_tool_error, tool_error_evidence
@@ -64,9 +64,29 @@ def validate_mutation(mutation: Mutation) -> None:
         raise MutationContractError(str(exc)) from exc
 
 
+def validate_pair(original: Trace, mutation: Mutation) -> None:
+    """Validate both trace values and require an actual edit."""
+    require_trace(original, "original trace")
+    validate_mutation(mutation)
+    if original == mutation.trace:
+        raise MutationContractError("mutant trace must differ from the original")
+
+
 class Operator(Protocol):
     name: str
     def generate(self, trace: Trace) -> Iterable[Mutation]: ...
+
+
+def generate_cases(operator: Operator, trace: Trace) -> Iterator[Mutation]:
+    """Check the generator interface without consuming the iterator in advance."""
+    generate = getattr(operator, "generate", None)
+    if not callable(generate):
+        raise MutationContractError("operator must define a callable generate method")
+    generated = generate(trace)
+    try:
+        return iter(generated)
+    except TypeError as exc:
+        raise MutationContractError("generate must return an iterable of mutations") from exc
 
 
 class ErrorWording:

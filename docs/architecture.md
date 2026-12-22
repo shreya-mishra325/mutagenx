@@ -18,12 +18,12 @@ The [package namespace](../src/mutagenx/__init__.py) exposes the following Pytho
 | Module | Public names | Responsibility |
 | --- | --- | --- |
 | [trace](../src/mutagenx/trace.py) | `Event`, `Trace` | Value objects and graph operations |
-| [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `ErrorWording`, `RenameIDs`, `ResolveSingleError`, `DirectionalResolveSingleError` | Case generation and assumptions |
+| [mutations](../src/mutagenx/mutations.py) | `Operator`, `Mutation`, `MutationContractError`, `ErrorWording`, `RenameIDs`, `ResolveSingleError`, `DirectionalResolveSingleError` | Case generation, validation and assumptions |
 | [evidence](../src/mutagenx/evidence.py) | `ToolErrorEvidence` | Reference labels bound to an ordered trace pair |
 | [engine](../src/mutagenx/engine.py) | `DetectorExecution`, `Result`, `verify`, `verify_with_coverage`, `summarize` | [Execution diagnostics](verification.md#execution-diagnostics), pair evaluation, [operator coverage](verification.md#operator-coverage) and aggregation |
 | [minimize](../src/mutagenx/minimize.py) | `minimize` | Candidate search using the engine's pair evaluator |
 
-The trace layer has no dependency on operators or detectors. The [contracts module](../src/mutagenx/contracts.py) defines relation names and permitted verdict pairs. Mutation construction uses its validator, and the engine delegates verdict comparison to its pure evaluator. Reduction calls the same internal `evaluate` function as verification. A custom operator needs no registration in the Python API.
+The trace layer has no dependency on operators or detectors. The [contracts module](../src/mutagenx/contracts.py) defines relation names and permitted verdict pairs. Mutation construction uses its validator, and the engine delegates verdict comparison to its pure evaluator. Reduction and verification share pair validation and detector evaluation. Reduction checks [witness identity](minimization.md#search-algorithm) between those steps. A custom operator needs no registration in the Python API.
 
 The evidence module depends only on trace values and the standard library. The [directional check](verification.md#recorded-tool-error-evidence) validates its evidence before calling the detector. The detector cannot supply its own reference labels through this interface.
 

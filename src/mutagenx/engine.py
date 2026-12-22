@@ -7,8 +7,8 @@ from typing import Callable, Iterator, Literal
 from .contracts import evaluate_relation
 from .trace import Trace
 from .mutations import (
-    Mutation, MutationContractError, Operator, evidence_error, non_applicability_reason,
-    require_text, require_trace, validate_mutation,
+    Mutation, MutationContractError, Operator, evidence_error, generate_cases,
+    non_applicability_reason, require_text, require_trace, validate_pair,
 )
 
 Detector = Callable[[Trace], bool | None]
@@ -71,11 +71,21 @@ class Result:
 
 def evaluate(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
     """Validate a pair and evaluate its contract without producer context."""
-    require_trace(trace, "original trace")
-    validate_mutation(mutation)
-    if trace == mutation.trace:
-        raise MutationContractError("mutant trace must differ from the original")
+    validate_pair(trace, mutation)
+    return _evaluate_valid_pair(detector, trace, mutation)
 
+
+def _evidence_status(mutation: Mutation) -> EvidenceStatus | None:
+    """Classify provenance after the evidence check has succeeded."""
+    if mutation.evidence is not None:
+        return "validated"
+    if mutation.relation not in ("same", "flip"):
+        return "caller_asserted"
+    return None
+
+
+def _evaluate_valid_pair(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
+    """Check evidence and run the detector after structural validation."""
     error = evidence_error(trace, mutation)
     if error:
         # Never attach rejected evidence to a different pair in the report.
@@ -84,12 +94,7 @@ def evaluate(detector: Detector, trace: Trace, mutation: Mutation) -> Result:
                       "unresolved", error, evidence_status="rejected",
                       original_execution=prevented, mutant_execution=prevented)
 
-    status: EvidenceStatus | None = None
-    if mutation.evidence is not None:
-        status = "validated"
-    elif mutation.relation not in ("same", "flip"):
-        status = "caller_asserted"
-
+    status = _evidence_status(mutation)
     original = _execute(detector, trace)
     if original.status == "exception":
         mutant = DetectorExecution("prevented", prevented_by="original_exception")
@@ -123,16 +128,8 @@ def _batches(
     require_trace(trace, "original trace")
     for operator in operators:
         name = require_text(getattr(operator, "name", None), "operator name")
-        generate = getattr(operator, "generate", None)
-        if not callable(generate):
-            raise MutationContractError("operator must define a callable generate method")
-        generated = generate(trace)
-        try:
-            cases = iter(generated)
-        except TypeError as exc:
-            raise MutationContractError("generate must return an iterable of mutations") from exc
         batch = []
-        for mutation in cases:
+        for mutation in generate_cases(operator, trace):
             if type(mutation) is not Mutation:
                 raise MutationContractError("operator must yield Mutation instances")
             if mutation.operator != name:

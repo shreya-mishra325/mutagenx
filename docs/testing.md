@@ -54,10 +54,21 @@ For each input, enumerate up to 128 subsets in original order. Exclude missing p
 
 The reference simulates reverse-order deletions using graph reachability and membership in this witness set. Compare its attempted candidates with the production generator's inputs, including attempts with no matching mutation. Check budgets from 0 to 10 and a separate complete run with n(n + 1)/2 attempts available. Each successful deletion strictly decreases n. The budget counts candidate deletions and imposes no general limit on detector calls or generator work.
 
-Only the complete run contributes to the reported size gap. In a fixed case, removing either independent context message reverses the verdicts, while removing both preserves them. Greedy search retains four events and the optimum has two. Witness checks cover built-ins. An ordinary custom generator can still change its emitted operator name or edit during reduction, as described in [minimization](minimization.md#guarantees-and-bounds).
+Only the complete run contributes to the reported size gap. In a fixed case, removing either independent context message reverses the verdicts, while removing both preserves them. Greedy search retains four events and the optimum has two.
+
+[Witness regressions](../tests/test_witness_integrity.py) vary the operator, target and relation independently. Each altered case would still violate its relation with the same ordered verdicts. A call log checks that the reducer skips it before execution. A separate case reverses the verdicts while retaining a violation. Other checks cover malformed inputs, legacy results, repeated matches within one deletion and fresh evidence after a stale case.
 
 ## Test effectiveness and packaging
 
 During Phase 3, four defects were injected separately in disposable source copies. Restricting removal to direct dependents, swapping verdict order, counting distinct operator names and accepting reversed witnesses each caused its targeted test to fail. Each test passed again after restoration. These checks establish sensitivity to those particular changes only.
+
+In Phase 4C, removing each candidate comparison independently produced the following failures. The target and relation omissions previously survived the suite in [Audit 0002, T1](audits/0002-engineering-audit.md). All five controls passed after each restoration.
+
+| Omitted comparison | Failing controls |
+| --- | --- |
+| Operator | Changed operator with a fixed edit |
+| Target | Changed symbolic target and reduction of the second of two matching wording errors |
+| Relation | `same` changed to `always_positive` on the pair `(False, True)` |
+| Ordered verdicts | Reversed polarity under `same` |
 
 The [source manifest](../MANIFEST.in) includes Python tests and their support modules. [CI](../.github/workflows/ci.yml) unpacks the source distribution and runs `python -m pytest -q -o pythonpath=` with the wheel installed. This prevents the checkout's `src` path from masking a missing package module. See [ADR 0011](adr/0011-property-based-testing-and-independent-reference-models.md).
