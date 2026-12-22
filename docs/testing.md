@@ -58,6 +58,12 @@ Only the complete run contributes to the reported size gap. In a fixed case, rem
 
 [Witness regressions](../tests/test_witness_integrity.py) vary the operator, target and relation independently. Each altered case would still violate its relation with the same ordered verdicts. A call log checks that the reducer skips it before execution. A separate case reverses the verdicts while retaining a violation. Other checks cover malformed inputs, legacy results, repeated matches within one deletion and fresh evidence after a stale case.
 
+## CLI source and destination checks
+
+The [CLI tests](../tests/test_cli.py) edit a detector without changing its byte length or timestamp. They cover an initially empty cache and an explicitly compiled timestamp-based cache. A valid cached function must never mask a changed verdict, syntax error or missing callable. A separate test changes the file immediately after the read and checks the captured bytes, encoding declaration, annotations and module metadata.
+
+Disposable copies of both inputs exercise identical, relative, normalized, symbolic-link and hard-link destinations. Marker files reveal module initialization or detector calls. Another test introduces a hard link after the temporary report closes and checks rejection and cleanup. The independent report, symlink replacement and injected write failures remain controls for atomic publication. These tests do not simulate hostile concurrent filesystem access.
+
 ## Test effectiveness and packaging
 
 During Phase 3, four defects were injected separately in disposable source copies. Restricting removal to direct dependents, swapping verdict order, counting distinct operator names and accepting reversed witnesses each caused its targeted test to fail. Each test passed again after restoration. These checks establish sensitivity to those particular changes only.

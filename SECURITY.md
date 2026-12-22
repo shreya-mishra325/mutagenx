@@ -6,7 +6,7 @@ Use GitHub's [private vulnerability reporting](https://docs.github.com/en/code-s
 
 ## Trust boundary
 
-The CLI imports the specified detector module before looking up the callable. Both module initialization and detector calls run with the current process's permissions. The same applies to custom operators in the Python API. Review code and dependencies before execution. Do not run untrusted code or expose credentials to a detector.
+The CLI compiles one snapshot of a trusted `.py` entry point, bypassing its bytecode cache. This does not authenticate the source or control how dependencies are imported or cached. Module initialization, detector calls and custom Python operators run with the current process's permissions. Review code and dependencies before execution. Do not run untrusted code or expose credentials to a detector.
 
 There is no sandbox, execution timeout or enforced limit on trace size, generated cases or report size. A minimization budget limits deletion attempts only. Use authorized, bounded inputs and an appropriately restricted environment.
 
@@ -16,6 +16,8 @@ The CLI omits exception messages and tracebacks from handled trace, loading, int
 
 Reports can contain full original and transformed traces and reduced pairs. With `--diagnostics` and no `--report`, the full report goes to stdout. Inspect and redact output before sharing.
 
-Use a fresh path in a private, trusted directory, distinct from the trace and detector. Replacement can overwrite existing files, including inputs named as outputs. It replaces a destination symlink itself and does not retain the old file's permissions. Failed runs can leave stale reports. Check the [exit code and run output](docs/verification.md#exit-codes-and-report-handling) before consuming a report.
+Use a fresh path in a private, trusted directory. Before detector loading and again before replacement, the CLI checks for aliases of the trace and detector source, including symlinks and hard links. These checks prevent accidental overwrites. Another process can change paths between a check and replacement. The checks cannot constrain detector code or protect other files such as imported dependencies.
+
+Publishing over an independent symlink replaces the link itself. Replacement can change file permissions. Failed runs can leave stale reports. Check the [exit code and run output](docs/verification.md#exit-codes-and-report-handling) before consuming a report.
 
 Temporary files hold report data in the destination directory. A crash or a failed cleanup can leave them behind. Atomic replacement depends on filesystem support and does not ensure persistence after a crash.

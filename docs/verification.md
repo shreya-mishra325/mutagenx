@@ -177,21 +177,30 @@ By default `mutagenx run` prints the summary. Add `--coverage` to print a JSON o
 
 `--report PATH` writes a full report including `results`. Add `--diagnostics` to include execution records on each result and any minimized pair. **Without a report path, `--diagnostics` prints the full report, including traces, to stdout.** Both options work with `--coverage`. Use a private path when handling sensitive traces.
 
+### Detector loading
+
+`--detector file.py:function` accepts a trusted Python source file with the literal suffix `.py` and a callable attribute. Bytecode files, native extensions, archives and other suffixes are unsupported. The CLI reads the entry point once as bytes and compiles those bytes with the source filename. Python handles source encoding declarations and the source's own future statements. The loader neither consumes nor updates the entry point's bytecode cache.
+
+Top-level code runs before callable lookup. Dependencies use ordinary Python imports, including their caches. Keep sources stable while they are being read. The loader cannot establish source authenticity or reproduce the dependency environment.
+
 ### Exit codes and report handling
 
 The CLI applies [`ExitCode`](../src/mutagenx/cli.py) in execution order.
 
 1. Invalid arguments, including a malformed `--detector file.py:function` specification, or a trace that cannot be read or validated yield **2**. A successful `check` returns **0**.
-2. For `run`, a well-formed detector reference that fails to load yields **3**. This includes a missing file, syntax error, failed import or initialization, missing attribute, or non-callable attribute. No verification or report write follows. An ordinary exception during a detector **call** instead produces an unresolved result.
-3. An unexpected ordinary exception during verification, coverage accounting, minimization, summarization or result construction yields **5**. The CLI emits a fixed error on stderr, prints no summary and leaves any prior report untouched. Direct library calls still propagate internal exceptions.
-4. Failure to serialize JSON output, write or close a report's temporary file, or replace the destination yields **4**, regardless of the verification outcomes. The CLI prints its summary only after any requested report succeeds.
-5. Otherwise no generated cases or any unresolved result yields **2**, even alongside violations. At least one violation with no unresolved results yields **1**. A nonempty set of passes alone yields **0**.
+2. A report destination that aliases either input or fails the preflight check yields **4** before detector initialization.
+3. A well-formed detector reference that fails to load yields **3**. This includes an unsupported format, missing file, syntax error, failed import or initialization, missing attribute, or non-callable attribute. No verification or report write follows. An ordinary exception during a detector **call** instead produces an unresolved result.
+4. An unexpected ordinary exception during verification, coverage accounting, minimization, summarization or result construction yields **5**. The CLI emits a fixed error on stderr, prints no summary and leaves any prior report untouched. Direct library calls still propagate internal exceptions.
+5. Failure to serialize JSON output, write or close a report's temporary file, recheck the destination or replace it yields **4**, regardless of verification outcomes. The CLI prints its summary only after any requested report succeeds.
+6. Otherwise no generated cases or any unresolved result yields **2**, even alongside violations. At least one violation with no unresolved results yields **1**. A nonempty set of passes alone yields **0**.
 
 For automation, use a fresh report path. Code 2 with a completed evaluation produces a summary and any requested report. Code 2 for invalid input produces an error on stderr before evaluation. The CLI emits fixed messages for trace, loader and report failures. Argument parsing may print usage and offending arguments.
 
-The CLI serializes JSON in memory, writes it to a temporary file in the destination directory, closes it and calls `os.replace`. On filesystems supporting atomic replacement, readers opening the path see the old file or the complete new file. If the destination is a symbolic link, replacement removes the link and installs the report at that path. The link target remains unchanged.
+The CLI anchors relative paths to the working directory before detector initialization. It compares resolved paths and file identities to catch normalized aliases, symbolic links and hard links to the trace or detector source. A collision emits `Error: cannot write report` on stderr and suppresses the summary.
 
-A failed write leaves the prior report in place. An absent destination stays absent on failure. The CLI attempts to remove the temporary file on failure. It does not sync the file or directory to durable storage, coordinate concurrent writers or preserve the previous file's permissions. See [ADR 0010](adr/0010-cli-failure-semantics-and-reporting-integrity.md).
+The CLI serializes JSON in memory, writes it to a temporary file in the destination directory, closes it and repeats the collision check immediately before `os.replace`. On filesystems supporting atomic replacement, readers opening the path see the old file or the complete new file. For an independent symbolic link, replacement removes the link and installs the report at that path. The link target remains unchanged. Use trusted directories because a concurrent writer can change paths between checks and publication.
+
+Under stable filesystem conditions a failed write leaves the prior report in place. An absent destination stays absent on failure. The CLI attempts to remove the temporary file on failure. It does not sync the file or directory to durable storage, coordinate concurrent writers or preserve the previous file's permissions. See [ADR 0010](adr/0010-cli-failure-semantics-and-reporting-integrity.md) and [ADR 0015](adr/0015-detector-source-integrity-and-report-destination-safety.md).
 
 Only trusted detectors are supported. Module code can write its own output, mutate files or terminate the process. `KeyboardInterrupt` and `SystemExit` propagate, so a detector can supply its own exit code. See the [security guidance](../SECURITY.md).
 

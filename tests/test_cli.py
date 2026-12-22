@@ -1,8 +1,10 @@
 """Process-level CLI contracts and fault injection at the report boundary."""
 from contextlib import contextmanager
+import importlib.util
 import json
 import os
 from pathlib import Path
+import py_compile
 import subprocess
 import sys
 
@@ -147,6 +149,91 @@ def test_loading_failure_preserves_report_and_redacts_errors(tmp_path, source):
     assert report.read_bytes() == b"old report"
 
 
+@pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
+def test_same_timestamp_source_edit(tmp_path, warm):
+    source = tmp_path / "local.py"
+    cache = Path(importlib.util.cache_from_source(str(source)))
+    args = ("run", TRACE, "--detector", f"{source}:detect", "--directional-any-error")
+
+    def write(tag):
+        source.write_text(f'def detect(t): return any(e.status == "{tag}" for e in t.events)\n')
+        os.utime(source, (1700000000, 1700000000))
+        return source.stat()
+
+    first = write("error")
+    if warm:
+        py_compile.compile(str(source), doraise=True,
+                           invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    cached = cache.read_bytes() if warm else None
+    assert invoke(*args).returncode == 0
+    second = write("okay!")
+    assert (second.st_size, second.st_mtime_ns) == (first.st_size, first.st_mtime_ns)
+    process = invoke(*args)
+    assert process.returncode == 1
+    assert json.loads(process.stdout)["violation"] == 1
+    assert not process.stderr
+    assert (cache.read_bytes() if cache.exists() else None) == cached
+
+
+@pytest.mark.parametrize("edited", [b"def detect(:", b"def other(t): return True"])
+def test_cached_callable_cannot_mask_source_errors(tmp_path, edited):
+    source = tmp_path / "local.py"
+    valid = b"def detect(t): return True\n"
+    source.write_bytes(valid)
+    os.utime(source, (1700000000, 1700000000))
+    py_compile.compile(str(source), doraise=True,
+                       invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+    source.write_bytes(edited.ljust(len(valid)))
+    os.utime(source, (1700000000, 1700000000))
+    process = invoke("run", TRACE, "--detector", f"{source}:detect")
+    assert process.returncode == 3
+    assert process.stderr == "Error: cannot load detector\n"
+    assert not process.stdout
+
+
+def test_detector_source_snapshot_and_module_metadata(tmp_path, monkeypatch):
+    source = tmp_path / "local.py"
+    source.write_bytes(
+        b"# coding: latin-1\n"
+        b"def detect(t) -> bool:\n"
+        b"    return ('caf\xe9' == 'caf\\u00e9' and __name__ == '_user_detector'\n"
+        b"            and __file__ == __spec__.origin and __loader__ is __spec__.loader\n"
+        b"            and __package__ == __spec__.parent)\n"
+    )
+    reads = []
+    read_bytes = Path.read_bytes
+
+    def read_then_edit(path):
+        data = read_bytes(path)
+        if path == source:
+            reads.append(path)
+            source.write_text("def detect(t): return False\n")
+        return data
+
+    monkeypatch.setattr(Path, "read_bytes", read_then_edit)
+    detect = cli.load_detector(f"{source}:detect")
+    assert reads == [source]
+    assert detect(Trace(())) is True
+    assert detect.__annotations__["return"] is bool
+    assert detect.__code__.co_filename == str(source)
+    assert cli.load_detector(f"{source}:detect")(Trace(())) is False
+
+
+@pytest.mark.parametrize("suffix", [".pyc", ".txt", ".so", ""])
+def test_unsupported_detector_format(tmp_path, suffix):
+    source = tmp_path / "source.py"
+    source.write_text("raise SystemExit(17)\n")
+    other = tmp_path / f"detector{suffix}"
+    if suffix == ".pyc":
+        py_compile.compile(str(source), cfile=str(other), doraise=True)
+    else:
+        other.write_bytes(source.read_bytes())
+    process = invoke("run", TRACE, "--detector", f"{other}:detect")
+    assert process.returncode == 3
+    assert process.stderr == "Error: cannot load detector\n"
+    assert not process.stdout
+
+
 @pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit])
 def test_module_initialization_control_flow_propagates(tmp_path, error):
     detector = tmp_path / "detector.py"
@@ -217,6 +304,91 @@ def test_report_replaces_symbolic_link_without_changing_target(tmp_path):
     assert not report.is_symlink()
     assert json.loads(report.read_bytes())["summary"] == json.loads(process.stdout)
     assert target.read_bytes() == b"original bytes"
+
+
+@pytest.mark.parametrize("input_name", ["trace.json", "detector.py"])
+@pytest.mark.parametrize("alias", ["identical", "relative", "normalized", "symlink", "hardlink"])
+def test_report_collision_precedes_module_execution(tmp_path, monkeypatch, input_name, alias):
+    monkeypatch.chdir(tmp_path)
+    trace = tmp_path / "trace.json"
+    detector = tmp_path / "detector.py"
+    trace.write_bytes(Path(TRACE).read_bytes())
+    detector.write_text(
+        "from pathlib import Path\n"
+        "Path('initialized').touch()\n"
+        "def detect(t):\n"
+        "    Path('called').touch()\n"
+        "    return True\n"
+    )
+    original = trace.read_bytes(), detector.read_bytes()
+    protected = tmp_path / input_name
+    report = protected
+    if alias == "relative":
+        report = Path(input_name)
+    elif alias == "normalized":
+        (tmp_path / "sub").mkdir()
+        report = tmp_path / "sub" / ".." / input_name
+    elif alias in ("symlink", "hardlink"):
+        report = tmp_path / "alias"
+        try:
+            if alias == "symlink":
+                report.symlink_to(input_name)
+            else:
+                report.hardlink_to(protected)
+        except (OSError, NotImplementedError) as exc:
+            pytest.skip(f"cannot create {alias}: {exc}")
+
+    before = set(tmp_path.iterdir())
+    process = invoke("run", trace, "--detector", f"{detector}:detect", "--report", report)
+    assert process.returncode == 4
+    assert process.stderr == "Error: cannot write report\n"
+    assert not process.stdout
+    assert (trace.read_bytes(), detector.read_bytes()) == original
+    assert report.samefile(protected)
+    assert report.is_symlink() == (alias == "symlink")
+    assert set(tmp_path.iterdir()) == before
+
+
+def test_relative_report_stays_in_original_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "other").mkdir()
+    detector = tmp_path / "detector.py"
+    detector.write_text("import os\nos.chdir('other')\ndef detect(t): return True\n")
+    process = invoke("run", TRACE, "--detector", "detector.py:detect", "--report", "report.json")
+    assert process.returncode == 0
+    assert json.loads((tmp_path / "report.json").read_bytes())["summary"] == json.loads(process.stdout)
+    assert not (tmp_path / "other" / "report.json").exists()
+
+
+@pytest.mark.parametrize("input_name", ["trace.json", "detector.py"])
+def test_recheck_collision_after_temporary_file_close(tmp_path, monkeypatch, capsys, input_name):
+    trace = tmp_path / "trace.json"
+    trace.write_bytes(Path(TRACE).read_bytes())
+    detector = tmp_path / "detector.py"
+    detector.write_text("def detect(t): return True\n")
+    protected = tmp_path / input_name
+    original = protected.read_bytes()
+    report = tmp_path / "report.json"
+    temporary_file = cli.NamedTemporaryFile
+    created = []
+
+    @contextmanager
+    def link_before_replace(**kwargs):
+        with temporary_file(**kwargs) as stream:
+            created.append(Path(stream.name))
+            yield stream
+        report.hardlink_to(protected)
+
+    monkeypatch.setattr(cli, "NamedTemporaryFile", link_before_replace)
+    code = cli.main(["run", str(trace), "--detector", f"{detector}:detect",
+                     "--report", str(report)])
+    assert code == 4
+    streams = capsys.readouterr()
+    assert streams.err == "Error: cannot write report\n"
+    assert not streams.out
+    assert report.samefile(protected)
+    assert protected.read_bytes() == original
+    assert len(created) == 1 and not created[0].exists()
 
 
 @pytest.mark.parametrize("detector", [ROBUST, BRITTLE, "abstain"])
