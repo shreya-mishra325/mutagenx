@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0a1 - Unreleased
+## 0.1.0a1 - 2026-12-22
 
-Initial public alpha candidate for Python 3.11 and later.
+Initial public alpha release [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1) for Python 3.11 and later.
 
 - Validate immutable schema-v1 agent traces and recorded dependencies.
 - Check detector behavior under error rewording, identifier renaming and synthetic error resolution, including an opt-in directional contract.

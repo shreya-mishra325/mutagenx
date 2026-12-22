@@ -27,18 +27,18 @@ The core engine has no external runtime dependencies and requires neither model 
 
 ## Installation
 
-MutagenX requires Python 3.11 or later. Install the `0.1.0a1` candidate from GitHub in a fresh virtual environment. Git and repository access are required.
+MutagenX requires Python 3.11 or later. Install the GitHub alpha release [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1) in a fresh virtual environment. Git and repository access are required.
 
 **PyPI publication is pending.** The [current PyPI project named `mutagenx`](https://pypi.org/project/mutagenx/) is an unrelated audio library. Avoid `pip install mutagenx`.
 
 ### Install directly from GitHub
 
 ```bash
-python -m pip install "mutagenx @ git+https://github.com/shreya-mishra325/mutagenx.git@main"
+python -m pip install "mutagenx @ git+https://github.com/shreya-mishra325/mutagenx.git@v0.1.0a1"
 mutagenx --help
 ```
 
-`main` follows development. For reproducible installations, replace `@main` with `@` followed by a reviewed full commit SHA. Once the GitHub release is tagged, use `@v0.1.0a1` for the alpha.
+For the development version, replace `@v0.1.0a1` with `@main`. To pin a specific revision, use `@` followed by a reviewed full commit SHA.
 
 ### Run the examples from a checkout
 
@@ -454,9 +454,9 @@ These research directions represent planned and ongoing work rather than impleme
 ### Initial public alpha requirements
 
 - [x] Validate source and wheel builds, installed tests and documented examples locally
-- [x] Complete independent review and hosted CI for the release candidate
+- [x] Complete independent review and hosted CI for the alpha release
 - [x] Review Git history and release artifacts for private information before public access
-- [ ] Publish the approved GitHub alpha and verify installation from its tag
+- [x] Publish the GitHub alpha and verify installation from its tag in a clean environment
 
 ### Post-release planned development
 
