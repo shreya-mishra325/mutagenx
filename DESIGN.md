@@ -13,20 +13,21 @@ The trace is an ordered sequence of events with explicit dependency edges. Depen
 | error-wording | same | Only the enumerated file-not-found error phrasing is transformed. Assumes the detector is independent of exact wording. |
 | rename-ids | same | Renames structured IDs and references. Assumes opaque IDs and no semantic ID references inside text. |
 | resolve-single-error | flip | Explicit opt-in for the `any recorded tool error` predicate only. A sole terminal error result becomes a synthetic success. Cannot establish that a real agent would have recovered. |
+| directional-resolve-single-error | positive_to_negative | Opt-in for the same edit. Requires [independent status evidence](docs/verification.md#recorded-tool-error-evidence) for the exact trace pair. |
 
-The CLI defaults to the first two contracts. Use the Python API to select operators appropriate to a detector. Structure is checked, but semantic equivalence is not guaranteed. The detector itself is not an oracle for correctness: invariance tests can miss a constant detector; sensitivity relations or independently labeled cases are necessary too.
+The CLI defaults to the first two contracts. `--any-error-contract` adds the relative check. `--directional-any-error` runs the evidence-backed check alone. The Python API allows explicit operator selection. Structural validation cannot establish semantic equivalence. A constant detector can satisfy invariance checks, and an inverted detector can satisfy `flip`. The directional check derives its labels from recorded tool-result statuses independently of the detector.
 
 ## Minimization
-Given a violating pair, attempt removing one event and its transitive dependants, regenerate the same operator/target on the reduced trace, and keep the candidate only when the same verdict pair and violation persist. Repeat within a candidate-check budget. The resulting pair remains structurally valid. This method does not guarantee global minimality, semantic fidelity or causal attribution; missing dependency edges can hide real dependencies.
+For each attempted deletion, remove an event and its recorded transitive dependants, then regenerate mutations on the smaller trace. Accept a structurally valid pair only when the operator name, target, relation, ordered verdicts and violation persist. Recompute required evidence for each pair. The [greedy search](docs/minimization.md) bounds deletion attempts. Each attempt may require multiple detector calls. The result carries no guarantee of global minimality, semantic fidelity or causal attribution.
 
 ## Next milestone
-1. Specify detector-specific contracts, label polarity and operator applicability. Add property-based tests and report the coverage of each contract.
+1. Extend the existing contracts, applicability rules, property tests and coverage reporting to additional independently labeled predicates.
 2. Establish real trace format and provenance requirements by inspecting authorized AutoFA examples. Build an adapter with explicit version and missing-evidence handling.
 3. Add subprocess isolation and timeouts for trusted-but-buggy functions; use genuine external sandboxing before accepting untrusted code.
 4. Evaluate manually labeled detectors and traces; compare against random mutation and ordinary regression testing. Measure structural validity, contract validity, defect detection, reduction size and runtime separately.
 5. Only after reproducible baseline results, build optional MCP/agent-assisted repair with held-out regression tests.
 
-See the [engineering roadmap](AUDIT.md#development-roadmap) for dependencies and acceptance criteria.
+See the [current roadmap](docs/roadmap.md) for release requirements and the [original audit](AUDIT.md#development-roadmap) for historical priorities.
 
 ## Naming and release
-The brand is MutagenX. The repository, Python distribution, import namespace and CLI all use `mutagenx`. Verify registry names and CLI collisions before publishing. No external data or NVIDIA code was copied into this prototype.
+The brand is MutagenX. The repository, Python distribution, import namespace and CLI all use `mutagenx`. The initial alpha targets [installation from GitHub](README.md#installation). PyPI publication remains pending because the registry name belongs to an unrelated project. No external data or NVIDIA code was copied into this prototype.

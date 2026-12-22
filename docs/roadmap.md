@@ -41,10 +41,14 @@ The [changelog](../CHANGELOG.md) lists `0.1.0a1` as unreleased.
 - [x] Build the source distribution and wheel. Validate metadata, license files, packaged tests, examples and documentation links.
 - [x] Run the packaged tests locally against the installed wheel on Python 3.11 through 3.15. Check legacy report compatibility and run the examples and replay procedure without development dependencies.
 - [ ] Complete independent review and hosted CI for the release candidate. Check the installed wheel across the supported Python matrix.
-- [ ] Verify registry name availability, possible CLI name collisions and publishing permissions.
-- [ ] Publish the approved alpha to PyPI and verify installation from the index.
+- [x] Review repository history, author metadata and release artifacts for private information before public access.
+- [ ] Publish the approved GitHub alpha and verify [installation](../README.md#installation) from the release tag in a clean environment.
 
 ## Post-release planned development
+
+### Package distribution
+
+The PyPI name `mutagenx` belongs to an unrelated project. Resolve the name conflict, verify publishing permissions and check for CLI name collisions before any PyPI release. Verify installation from the index after publication.
 
 ### Mutation contracts, replay and reduction
 
