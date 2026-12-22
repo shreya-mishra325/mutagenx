@@ -257,13 +257,15 @@ Detectors should be deterministic and free of side effects to ensure reproducibl
 | --- | --- |
 | `mutagenx check` | Validate an execution trace |
 | `mutagenx run` | Evaluate a detector against trace mutations |
-| `--detector` | Specify a detector as `file.py:function` |
+| `--detector` | Execute a trusted Python source file as `file.py:function` |
 | `--minimize` | Reduce violating counterexamples |
-| `--report` | Export a structured JSON report |
+| `--report` | Export a structured JSON report to a path distinct from both inputs |
 | `--coverage` | Include per-operator applicability, reasons and outcome counts |
 | `--diagnostics` | Include per-trace execution details. Without `--report`, print the full report including traces to stdout. |
 | `--any-error-contract` | Add the relative tool-error sensitivity test |
 | `--directional-any-error` | Run only the evidence-backed recorded tool error check |
+
+The CLI compiles the specified `.py` file from its current source bytes. Imported dependencies follow normal Python cache rules. See [detector loading](docs/verification.md#detector-loading) for supported formats and limitations.
 
 For additional options:
 
@@ -280,10 +282,10 @@ uv run mutagenx run --help
 | `1` | One or more violations without unresolved checks |
 | `2` | Invalid arguments or trace, unresolved checks, or no generated cases |
 | `3` | Detector loading failed |
-| `4` | JSON serialization or report writing failed |
+| `4` | Unsafe report destination, JSON serialization failure or report writing failure |
 | `5` | Internal failure during verification, minimization or result construction |
 
-An unresolved check takes precedence over a violation. An internal failure stops the run before publication. Codes 4 and 5 suppress the CLI summary. Report publication replaces the destination after closing a temporary file in the same directory. If the destination is a symbolic link, the new report replaces the link and leaves its target unchanged. See [exit precedence and report handling](docs/verification.md#exit-codes-and-report-handling).
+An unresolved check takes precedence over a violation. Codes 4 and 5 suppress the CLI summary. The CLI rejects report paths that alias the trace or detector, including symbolic and hard links. Publication replaces an independent destination symlink itself and leaves its target unchanged. See [exit precedence and report handling](docs/verification.md#exit-codes-and-report-handling).
 
 ## Mutation Operators
 
@@ -308,11 +310,11 @@ uv run mutagenx run examples/trace.json --detector examples/detector.py:robust -
 
 The [reference oracle](docs/verification.md#recorded-tool-error-evidence) reads structured tool-result statuses on each trace. It makes no claim about overall task failure. The two tool-error flags are mutually exclusive. If no single terminal error can be resolved, the standalone check generates no cases and exits with code 2.
 
-Custom mutation operators can implement the `Operator` protocol, allowing the transformation engine to be extended without modifying the verification core.
+Custom operators implement the [`Operator` protocol](docs/mutation-contracts.md#runtime-validation). Malformed cases, mismatched producer names and unchanged traces raise `MutationContractError` before the detector runs on that pair.
 
 ## Verification Semantics
 
-Each generated mutation produces one of three verification outcomes:
+Each structurally valid mutation produces one of three verification outcomes:
 
 | Outcome | Description |
 | --- | --- |

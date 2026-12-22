@@ -27,7 +27,7 @@ The trace layer has no dependency on operators or detectors. The [contracts modu
 
 The evidence module depends only on trace values and the standard library. The [directional check](verification.md#recorded-tool-error-evidence) validates its evidence before calling the detector. The detector cannot supply its own reference labels through this interface.
 
-Both the [console script](../pyproject.toml) and [module entry point](../src/mutagenx/__main__.py) dispatch to [`cli.main`](../src/mutagenx/cli.py). The CLI selects built-ins, loads a trusted detector for `run`, and handles report I/O. The library accepts a callable directly. Both paths execute in the caller's process. See the [security policy](../SECURITY.md).
+Both the [console script](../pyproject.toml) and [module entry point](../src/mutagenx/__main__.py) dispatch to [`cli.main`](../src/mutagenx/cli.py). After trace validation, `run` checks any requested report destination, compiles one snapshot of the trusted detector source and runs verification with the selected built-ins. Publication checks the destination again immediately before atomic replacement. [ADR 0015](adr/0015-detector-source-integrity-and-report-destination-safety.md) describes both checks. The library accepts a callable directly. Both paths execute in the caller's process. See the [security policy](../SECURITY.md).
 
 ## Reading the implementation
 

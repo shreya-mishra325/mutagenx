@@ -26,7 +26,9 @@ Phase 4B addressed D3 with [runtime mutation validation](adr/0013-runtime-mutati
 
 Phase 4C addressed D4 and T1 with [witness validation](adr/0014-counterexample-witness-integrity.md) and [independent fault-injection checks](testing.md#test-effectiveness-and-packaging). Reduction preserves the operator name, target, relation and ordered verdicts of a violation.
 
-Further work includes checking detector source freshness and protecting input paths from report replacement. Extend reduction comparisons to custom variants once variant identity is specified. Record the detector, input, configuration, variant, budget and stop reason for replay.
+Phase 4D addressed D5 and D6 with [detector source snapshots and report destination checks](adr/0015-detector-source-integrity-and-report-destination-safety.md). The CLI compiles the entry point directly and checks for aliases of both inputs before detector loading and report publication.
+
+Further work includes comparing custom variants once variant identity is specified. Record the detector, dependencies, input, configuration, variant, budget and stop reason for replay.
 
 ## Prepare for external evaluation
 

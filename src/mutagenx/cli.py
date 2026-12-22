@@ -35,22 +35,41 @@ def _detector_spec(spec: str) -> str:
 
 
 def load_detector(spec: str) -> Detector:
-    """Import a trusted Python module and look up its detector callable."""
+    """Execute one snapshot of a trusted .py file and look up its detector."""
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
         raise ValueError("use path/to/detector.py:function")
+    source = Path(path)
+    if source.suffix != ".py":
+        raise ValueError("expected a .py source file")
     module_spec = importlib.util.spec_from_file_location("_user_detector", path)
     if module_spec is None or module_spec.loader is None:
         raise ValueError("cannot load detector")
     module = importlib.util.module_from_spec(module_spec)
-    module_spec.loader.exec_module(module)
+    # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
+    code = compile(source.read_bytes(), module.__file__, "exec", dont_inherit=True)
+    exec(code, module.__dict__)
     detector = getattr(module, name)
     if not callable(detector):
         raise ValueError("detector is not callable")
     return detector
 
 
-def _write_report(path: Path, report: dict) -> None:
+def _check_report_destination(path: Path, inputs: tuple[Path, Path]) -> None:
+    """Reject input aliases without following the final link for publication."""
+    destination = path.resolve()
+    for source in inputs:
+        if destination == source.resolve():
+            raise ValueError("report destination aliases an input")
+        try:
+            if path.samefile(source):
+                raise ValueError("report destination is a hard link to an input")
+        except FileNotFoundError:
+            # A new report has no file identity. Missing detectors fail during loading.
+            continue
+
+
+def _write_report(path: Path, report: dict, inputs: tuple[Path, Path]) -> None:
     """Publish a complete JSON report by replacing the destination after close."""
     payload = json.dumps(report, indent=2) + "\n"
     temporary = None
@@ -60,6 +79,7 @@ def _write_report(path: Path, report: dict) -> None:
             temporary = Path(stream.name)
             if stream.write(payload) != len(payload):
                 raise OSError("incomplete report write")
+        _check_report_destination(path, inputs)
         os.replace(temporary, path)
         temporary = None
     finally:
@@ -114,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("trace")
     run.add_argument("--detector", type=_detector_spec, required=True,
                      help="trusted file.py:function; executes Python code")
-    run.add_argument("--report", type=Path)
+    run.add_argument("--report", type=Path, help="JSON output distinct from both input files")
     run.add_argument("--coverage", action="store_true",
                      help="include operator applicability and evaluation counts")
     run.add_argument("--diagnostics", action="store_true",
@@ -136,6 +156,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Valid trace: {len(trace.events)} events")
         return ExitCode.SUCCESS
 
+    report_path = args.report
+    if report_path is not None:
+        try:
+            # Anchor relative paths before trusted detector code can change directories.
+            report_path = report_path.absolute()
+            detector_path = Path(args.detector.rpartition(":")[0])
+            inputs = (Path(args.trace).absolute(), detector_path.absolute())
+            _check_report_destination(report_path, inputs)
+        except Exception:
+            print("Error: cannot write report", file=sys.stderr)
+            return ExitCode.REPORT_FAILURE
+
     try:
         detector = load_detector(args.detector)
     except Exception:
@@ -150,8 +182,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         rendered = json.dumps(output, indent=2)
-        if args.report:
-            _write_report(args.report, report)
+        if report_path is not None:
+            _write_report(report_path, report, inputs)
     except Exception:
         print("Error: cannot write report", file=sys.stderr)
         return ExitCode.REPORT_FAILURE
