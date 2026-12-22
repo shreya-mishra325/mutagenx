@@ -57,11 +57,21 @@ def _load_detector_snapshot(spec: str) -> tuple[Detector, bytes]:
     # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
     snapshot = source.read_bytes()
     code = compile(snapshot, module.__file__, "exec", dont_inherit=True)
-    exec(code, module.__dict__)
-    detector = getattr(module, name)
-    if not callable(detector):
-        raise ValueError("detector is not callable")
-    return detector, snapshot
+    # Dataclasses can consult sys.modules while resolving postponed annotations.
+    missing = object()
+    previous = sys.modules.get(module_spec.name, missing)
+    sys.modules[module_spec.name] = module
+    try:
+        exec(code, module.__dict__)
+        detector = getattr(module, name)
+        if not callable(detector):
+            raise ValueError("detector is not callable")
+        return detector, snapshot
+    finally:
+        if previous is missing:
+            sys.modules.pop(module_spec.name, None)
+        else:
+            sys.modules[module_spec.name] = previous
 
 
 def _manifest(

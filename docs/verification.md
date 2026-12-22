@@ -183,7 +183,9 @@ Use `--manifest` for versioned input identities and execution settings. Use `--s
 
 `--detector file.py:function` accepts a trusted Python source file with the literal suffix `.py` and a callable attribute. Bytecode files, native extensions, archives and other suffixes are unsupported. The CLI reads the entry point once as bytes and compiles those bytes with the source filename. Python handles source encoding declarations and the source's own future statements. The loader neither consumes nor updates the entry point's bytecode cache.
 
-Top-level code runs before callable lookup. Dependencies use ordinary Python imports, including their caches. Keep sources stable while they are being read. The loader cannot establish source authenticity or reproduce the dependency environment.
+During initialization and callable lookup, the loader temporarily registers the module as `_user_detector` in `sys.modules`. This supports dataclasses with postponed annotations. The loader restores the prior entry on success or failure. Detector calls run after restoration. Avoid concurrent loads or relying on importing `_user_detector` later.
+
+Dependencies use ordinary Python imports, including their caches. Keep sources stable while they are being read. The loader cannot establish source authenticity or reproduce the dependency environment.
 
 ### Exit codes and report handling
 

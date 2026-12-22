@@ -219,6 +219,48 @@ def test_detector_source_snapshot_and_module_metadata(tmp_path, monkeypatch):
     assert cli.load_detector(f"{source}:detect")(Trace(())) is False
 
 
+def test_dataclass_detector_with_postponed_annotations(tmp_path):
+    source = tmp_path / "detector.py"
+    source.write_text(
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "@dataclass\n"
+        "class Config:\n"
+        "    status: str = 'error'\n"
+        "def detect(trace):\n"
+        "    return any(e.status == Config().status for e in trace.events)\n"
+    )
+    process = invoke("run", TRACE, "--detector", f"{source}:detect", "--directional-any-error")
+    assert process.returncode == 0
+    assert not process.stderr
+    assert json.loads(process.stdout)["pass"] == 1
+
+
+@pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("fails", [False, True])
+def test_detector_registration_is_scoped_to_loading(tmp_path, monkeypatch, existing, fails):
+    name = "_user_detector"
+    if existing:
+        monkeypatch.setitem(sys.modules, name, cli)
+    else:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    source = tmp_path / "detector.py"
+    source.write_text(
+        "import sys\n"
+        "assert vars(sys.modules[__name__]) is globals()\n"
+        + ("raise RuntimeError('initialization failed')\n" if fails else "def detect(t): return True\n")
+    )
+    if fails:
+        with pytest.raises(RuntimeError, match="initialization failed"):
+            cli.load_detector(f"{source}:detect")
+    else:
+        assert cli.load_detector(f"{source}:detect")(Trace(())) is True
+    if existing:
+        assert sys.modules[name] is cli
+    else:
+        assert name not in sys.modules
+
+
 @pytest.mark.parametrize("suffix", [".pyc", ".txt", ".so", ""])
 def test_unsupported_detector_format(tmp_path, suffix):
     source = tmp_path / "source.py"

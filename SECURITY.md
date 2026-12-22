@@ -6,6 +6,8 @@ Use GitHub's [private vulnerability reporting](https://docs.github.com/en/code-s
 
 ## Trust boundary
 
+Install from the [GitHub repository](README.md#installation) in a fresh environment. The PyPI project named `mutagenx` is unrelated. Pin a reviewed commit for repeatable installations and keep repository credentials out of URLs and reports.
+
 The CLI compiles one snapshot of a trusted `.py` entry point, bypassing its bytecode cache. This does not authenticate the source or control how dependencies are imported or cached. Module initialization, detector calls and custom Python operators run with the current process's permissions. Review code and dependencies before execution. Do not run untrusted code or expose credentials to a detector.
 
 There is no sandbox, execution timeout or enforced limit on trace size, generated cases or report size. A minimization budget limits deletion attempts only. Use authorized, bounded inputs and an appropriately restricted environment.
@@ -15,6 +17,8 @@ The CLI omits exception messages and tracebacks from handled trace, loading, int
 ## Report files
 
 Reports can contain full original and transformed traces and reduced pairs. With `--diagnostics` and no `--report`, the full report goes to stdout. Inspect and redact output before sharing.
+
+The [manifest](docs/reproducibility.md) omits paths, environment variables and raw file contents. Its hashes can link identical inputs across reports. Treat fingerprints and callable names as potentially sensitive. Never execute a detector solely because a fingerprint matches.
 
 Use a fresh path in a private, trusted directory. Before detector loading and again before replacement, the CLI checks for aliases of the trace and detector source, including symlinks and hard links. These checks prevent accidental overwrites. Another process can change paths between a check and replacement. The checks cannot constrain detector code or protect other files such as imported dependencies.
 
