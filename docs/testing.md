@@ -64,6 +64,10 @@ The [CLI tests](../tests/test_cli.py) edit a detector without changing its byte 
 
 Disposable copies of both inputs exercise identical, relative, normalized, symbolic-link and hard-link destinations. Marker files reveal module initialization or detector calls. Another test introduces a hard link after the temporary report closes and checks rejection and cleanup. The independent report, symlink replacement and injected write failures remain controls for atomic publication. These tests do not simulate hostile concurrent filesystem access.
 
+## Alpha release checks
+
+[Manifest regressions](../tests/test_manifest.py) change both files during detector initialization and compare digests against the bytes supplied before execution. They also distinguish equivalent trace encodings, empty requests and changed inputs. [Accounting checks](../tests/test_accounting.py) compare observed invocations with reported counts, including eight evaluated variants under one deletion and a final scan that exactly consumes the budget. [Synthetic cases](../tests/test_synthetic.py) fix expected verdicts and sizes independently of measured durations.
+
 ## Test effectiveness and packaging
 
 During Phase 3, four defects were injected separately in disposable source copies. Restricting removal to direct dependents, swapping verdict order, counting distinct operator names and accepting reversed witnesses each caused its targeted test to fail. Each test passed again after restoration. These checks establish sensitivity to those particular changes only.

@@ -1,6 +1,6 @@
 # 0001. Immutable traces
 
-Status — Implemented, recorded retrospectively.
+Status - Implemented, recorded retrospectively.
 
 ## Context
 

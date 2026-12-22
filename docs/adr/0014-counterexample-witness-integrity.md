@@ -1,6 +1,6 @@
 # 0014. Counterexample witness integrity
 
-Status — Implemented in Phase 4C.
+Status - Implemented in Phase 4C.
 
 ## Context
 

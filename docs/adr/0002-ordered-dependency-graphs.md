@@ -1,6 +1,6 @@
 # 0002. Ordered dependency graphs
 
-Status — Implemented, recorded retrospectively.
+Status - Implemented, recorded retrospectively.
 
 ## Context
 

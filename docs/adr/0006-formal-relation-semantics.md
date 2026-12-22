@@ -1,6 +1,6 @@
 # 0006. Formal relation semantics
 
-Status — Implemented in Phase 2A. Extends [ADR 0003](0003-metamorphic-verification.md).
+Status - Implemented in Phase 2A. Extends [ADR 0003](0003-metamorphic-verification.md).
 
 ## Context
 

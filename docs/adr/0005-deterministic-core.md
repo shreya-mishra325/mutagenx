@@ -1,6 +1,6 @@
 # 0005. Deterministic core
 
-Status — Implemented, recorded retrospectively.
+Status - Implemented, recorded retrospectively.
 
 ## Context
 

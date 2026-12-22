@@ -1,6 +1,6 @@
 # 0004. Dependency-aware reduction
 
-Status — Implemented, recorded retrospectively.
+Status - Implemented, recorded retrospectively.
 
 ## Context
 

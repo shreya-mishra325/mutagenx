@@ -1,6 +1,6 @@
 # 0003. Metamorphic verification
 
-Status — Implemented, recorded retrospectively.
+Status - Implemented, recorded retrospectively.
 
 ## Context
 

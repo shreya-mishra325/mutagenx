@@ -1,6 +1,6 @@
 # 0015. Detector source integrity and report destination safety
 
-Status — Implemented in Phase 4D. Extends [ADR 0010](0010-cli-failure-semantics-and-reporting-integrity.md).
+Status - Implemented in Phase 4D. Extends [ADR 0010](0010-cli-failure-semantics-and-reporting-integrity.md).
 
 ## Context
 

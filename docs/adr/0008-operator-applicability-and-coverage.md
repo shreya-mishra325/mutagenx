@@ -1,6 +1,6 @@
 # 0008. Operator applicability and coverage
 
-Status — Implemented in Phase 2C.
+Status - Implemented in Phase 2C.
 
 ## Context
 

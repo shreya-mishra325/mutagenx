@@ -1,6 +1,6 @@
 # 0009. Detector execution diagnostics
 
-Status — Implemented in Phase 2D.
+Status - Implemented in Phase 2D.
 
 ## Context
 

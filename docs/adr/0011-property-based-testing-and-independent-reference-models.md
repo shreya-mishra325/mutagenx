@@ -1,6 +1,6 @@
 # 0011. Property-based testing and independent reference models
 
-Status — Implemented in Phase 3.
+Status - Implemented in Phase 3.
 
 ## Context
 

@@ -175,6 +175,8 @@ Coverage excludes candidate checks during minimization and internal evidence val
 
 By default `mutagenx run` prints the summary. Add `--coverage` to print a JSON object containing `summary` and `coverage`. Partial applicability alone does not change the exit code.
 
+Use `--manifest` for versioned input identities and execution settings. Use `--stats` for detector calls and [reduction work](minimization.md#work-accounting). Either option adds its own field alongside `summary`. See [replay and fingerprint comparison](reproducibility.md). In Python, `sum(r.detector_calls for r in results)` counts verification calls. A manually constructed result without both execution records raises `ValueError` when queried for this count.
+
 `--report PATH` writes a full report including `results`. Add `--diagnostics` to include execution records on each result and any minimized pair. **Without a report path, `--diagnostics` prints the full report, including traces, to stdout.** Both options work with `--coverage`. Use a private path when handling sensitive traces.
 
 ### Detector loading

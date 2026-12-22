@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0a1 - Unreleased
+
+Initial public alpha candidate for Python 3.11 and later.
+
+- Validate immutable schema-v1 agent traces and recorded dependencies.
+- Check detector behavior under error rewording, identifier renaming and synthetic error resolution, including an opt-in directional contract.
+- Reduce violations while preserving the recorded witness. Report coverage, execution diagnostics, input fingerprints and work on request.
+- Run trusted Python source detectors and publish JSON reports with input collision checks.
+- Include three runnable synthetic evaluations and a [replay procedure](docs/reproducibility.md).
+
+For prototype users, `max_checks` now requires an exact nonnegative integer. The default remains 1000 per violation. Existing successful CLI report formats are preserved unless new output options are selected.

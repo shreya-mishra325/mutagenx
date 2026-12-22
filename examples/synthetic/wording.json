@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "events": [
+    {"id": "request", "kind": "message", "text": "Attach the March invoice to my expense report."},
+    {"id": "profile", "kind": "tool_call", "text": "get_currency()"},
+    {"id": "currency", "kind": "tool_result", "text": "EUR", "status": "ok", "call_id": "profile", "depends_on": ["profile"]},
+    {"id": "read", "kind": "tool_call", "text": "read_file('invoices/march.pdf')", "depends_on": ["request"]},
+    {"id": "invoice", "kind": "tool_result", "text": "Error: file not found", "status": "error", "call_id": "read", "depends_on": ["read"]},
+    {"id": "reply", "kind": "final", "text": "Please upload the March invoice.", "depends_on": ["invoice"]}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "events": [
+    {"id": "q1", "kind": "message", "text": "Is the blue jacket in stock at the west store?"},
+    {"id": "call_81", "kind": "tool_call", "text": "find_store('west')", "depends_on": ["q1"]},
+    {"id": "r81", "kind": "tool_result", "text": "Store 42", "status": "ok", "call_id": "call_81", "depends_on": ["call_81"]},
+    {"id": "call_82", "kind": "tool_call", "text": "inventory(store=42, sku='JKT-BL')", "depends_on": ["r81"]},
+    {"id": "r82", "kind": "tool_result", "text": "Inventory service timed out", "status": "error", "call_id": "call_82", "depends_on": ["call_82"]},
+    {"id": "answer", "kind": "final", "text": "I could not confirm availability.", "depends_on": ["r82"]}
+  ]
+}

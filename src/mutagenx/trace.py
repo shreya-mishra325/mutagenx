@@ -151,6 +151,11 @@ class Trace:
     @classmethod
     def load(cls, path: str | Path) -> Trace:
         """Decode UTF-8 JSON, rejecting duplicate keys at every object depth."""
-        source = Path(path).read_text(encoding="utf-8")
+        return cls.from_bytes(Path(path).read_bytes())
+
+    @classmethod
+    def from_bytes(cls, raw: bytes) -> Trace:
+        """Decode a captured trace using the same strict rules as file loading."""
+        source = raw.decode("utf-8")
         data = json.loads(source, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
         return cls.from_dict(data)
