@@ -36,13 +36,13 @@ Phases 5A, 5B and 6A added a [versioned CLI manifest](reproducibility.md), [sear
 
 ## Initial public alpha requirements
 
-The [changelog](../CHANGELOG.md) lists `0.1.0a1` as unreleased.
+The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. PyPI publication remains pending.
 
 - [x] Build the source distribution and wheel. Validate metadata, license files, packaged tests, examples and documentation links.
 - [x] Run the packaged tests locally against the installed wheel on Python 3.11 through 3.15. Check legacy report compatibility and run the examples and replay procedure without development dependencies.
-- [ ] Complete independent review and hosted CI for the release candidate. Check the installed wheel across the supported Python matrix.
+- [x] Complete independent review and hosted CI for the alpha release. Check the installed wheel across the supported Python matrix.
 - [x] Review repository history, author metadata and release artifacts for private information before public access.
-- [ ] Publish the approved GitHub alpha and verify [installation](../README.md#installation) from the release tag in a clean environment.
+- [x] Publish the GitHub alpha and verify [installation](../README.md#installation) from the release tag in a clean environment.
 
 ## Post-release planned development
 
