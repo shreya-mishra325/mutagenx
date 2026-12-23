@@ -36,7 +36,7 @@ Phases 5A, 5B and 6A added a [versioned CLI manifest](reproducibility.md), [sear
 
 ## Initial public alpha requirements
 
-The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. PyPI publication remains pending.
+The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. [Version 0.1.0a2](https://pypi.org/project/mutagnx/0.1.0a2/) is available on PyPI.
 
 - [x] Build the source distribution and wheel. Validate metadata, license files, packaged tests, examples and documentation links.
 - [x] Run the packaged tests locally against the installed wheel on Python 3.11 through 3.15. Check legacy report compatibility and run the examples and replay procedure without development dependencies.
@@ -48,7 +48,7 @@ The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/
 
 ### Package distribution
 
-The planned PyPI distribution is `mutagnx`. Verify [Trusted Publishing](testing.md#publishing-distributions) permissions and check for CLI name collisions before release. Verify installation from the index after publication.
+We published `mutagnx` through [Trusted Publishing](testing.md#publishing-distributions) and verified installation from PyPI in a clean environment. Checking for CLI name collisions remains open.
 
 ### Mutation contracts, replay and reduction
 
