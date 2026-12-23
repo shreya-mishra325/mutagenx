@@ -82,3 +82,11 @@ In Phase 4C, removing each candidate comparison independently produced the follo
 | Ordered verdicts | Reversed polarity under `same` |
 
 The [source manifest](../MANIFEST.in) includes Python tests and their support modules. [CI](../.github/workflows/ci.yml) unpacks the source distribution and runs `python -m pytest -q -o pythonpath=` with the wheel installed. This prevents the checkout's `src` path from masking a missing package module. See [ADR 0011](adr/0011-property-based-testing-and-independent-reference-models.md).
+
+## Publishing distributions
+
+The manual [publishing workflow](../.github/workflows/publish.yml) accepts only a tag matching the package version, such as `v0.1.0a2`. Configure separate GitHub environments named `testpypi` and `pypi`. Restrict deployments to protected release tags and require independent approval for production.
+
+Register a [pending Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `mutagnx` on each index separately. Use owner `shreya-mishra325`, repository `mutagenx`, workflow filename `publish.yml` and the corresponding environment name. Only publishing jobs can request an OIDC token. No stored API token is needed.
+
+After review and passing CI, dispatch against the release tag with `testpypi` selected. Verify installation in a fresh environment using `python -m pip install --index-url https://test.pypi.org/simple/ --no-deps mutagnx==0.1.0a2`. Check `python -c "import mutagenx; print(mutagenx.__version__)"` and `mutagenx --help`. Production requires a separate dispatch selecting `pypi`. Each dispatch rebuilds and tests the selected tag. Confirm the commit matches the tested revision before approval.

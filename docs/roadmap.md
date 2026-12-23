@@ -48,7 +48,7 @@ The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/
 
 ### Package distribution
 
-The PyPI name `mutagenx` belongs to an unrelated project. Resolve the name conflict, verify publishing permissions and check for CLI name collisions before any PyPI release. Verify installation from the index after publication.
+The planned PyPI distribution is `mutagnx`. Verify [Trusted Publishing](testing.md#publishing-distributions) permissions and check for CLI name collisions before release. Verify installation from the index after publication.
 
 ### Mutation contracts, replay and reduction
 

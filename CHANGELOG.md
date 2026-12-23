@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0a2 - Unreleased
+
+- Prepare the first PyPI publication under `mutagnx`. The Python namespace and CLI remain `mutagenx`.
+- Use a fresh environment when [migrating from the GitHub alpha](README.md#installation) to avoid overlapping package files.
+- Add manual Trusted Publishing jobs for TestPyPI and PyPI with separate environments.
+
 ## 0.1.0a1 - 2026-12-22
 
 Initial public alpha release [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1) for Python 3.11 and later.

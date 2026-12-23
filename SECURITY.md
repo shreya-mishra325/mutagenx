@@ -6,7 +6,7 @@ Use GitHub's [private vulnerability reporting](https://docs.github.com/en/code-s
 
 ## Trust boundary
 
-Install from the [GitHub repository](README.md#installation) in a fresh environment. The PyPI project named `mutagenx` is unrelated. Pin a reviewed commit for repeatable installations and keep repository credentials out of URLs and reports.
+Install from the [GitHub repository](README.md#installation) in a fresh environment. The planned PyPI distribution is `mutagnx`. The unrelated PyPI project `mutagenx` uses the same import directory. Keep them in separate environments. Pin a reviewed commit for repeatable installations and keep repository credentials out of URLs and reports.
 
 The CLI compiles one snapshot of a trusted `.py` entry point, bypassing its bytecode cache. This does not authenticate the source or control how dependencies are imported or cached. Module initialization, detector calls and custom Python operators run with the current process's permissions. Review code and dependencies before execution. Do not run untrusted code or expose credentials to a detector.
 

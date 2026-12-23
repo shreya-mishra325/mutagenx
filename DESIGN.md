@@ -30,4 +30,4 @@ For each attempted deletion, remove an event and its recorded transitive dependa
 See the [current roadmap](docs/roadmap.md) for release requirements and the [original audit](AUDIT.md#development-roadmap) for historical priorities.
 
 ## Naming and release
-The brand is MutagenX. The repository, Python distribution, import namespace and CLI all use `mutagenx`. The initial alpha targets [installation from GitHub](README.md#installation). PyPI publication remains pending because the registry name belongs to an unrelated project. No external data or NVIDIA code was copied into this prototype.
+The brand is MutagenX. The repository, import namespace and CLI use `mutagenx`. The [GitHub alpha](README.md#installation) used the same distribution name. From `0.1.0a2`, distribution metadata uses `mutagnx` because an unrelated PyPI project occupies `mutagenx`. No external data or NVIDIA code was copied into this prototype.
