@@ -114,8 +114,8 @@ wheels = [
 ]
 
 [[package]]
-name = "mutagenx"
-version = "0.1.0a1"
+name = "mutagnx"
+version = "0.1.0a2"
 source = { editable = "." }
 
 [package.optional-dependencies]

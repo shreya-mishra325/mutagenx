@@ -3,8 +3,8 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mutagenx"
-version = "0.1.0a1"
+name = "mutagnx"
+version = "0.1.0a2"
 description = "Metamorphic testing for AI agent failure detectors"
 readme = "README.md"
 requires-python = ">=3.11"

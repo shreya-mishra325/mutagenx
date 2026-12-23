@@ -6,3 +6,4 @@ include examples/trace.json examples/detector.py examples/brittle-report.json
 include examples/evaluate.py examples/synthetic/detectors.py
 include examples/synthetic/wording.json examples/synthetic/identifiers.json examples/synthetic/direction.json
 recursive-include tests *.py
+include .github/workflows/publish.yml

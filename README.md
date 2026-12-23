@@ -29,7 +29,9 @@ The core engine has no external runtime dependencies and requires neither model 
 
 MutagenX requires Python 3.11 or later. Install the GitHub alpha release [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1) in a fresh virtual environment. Git and repository access are required.
 
-**PyPI publication is pending.** The [current PyPI project named `mutagenx`](https://pypi.org/project/mutagenx/) is an unrelated audio library. Avoid `pip install mutagenx`.
+**PyPI publication is pending.** Starting with `0.1.0a2`, the distribution name is `mutagnx`. Continue to use `import mutagenx` and the `mutagenx` command. After publication, install this alpha with `python -m pip install mutagnx==0.1.0a2`.
+
+To migrate from the GitHub alpha, create a fresh virtual environment. The old distribution and the [unrelated PyPI audio library](https://pypi.org/project/mutagenx/) both install files under `mutagenx/`. Installing `mutagnx` alongside either can overwrite files. Avoid `pip install mutagenx`.
 
 ### Install directly from GitHub
 
@@ -38,7 +40,13 @@ python -m pip install "mutagenx @ git+https://github.com/shreya-mishra325/mutage
 mutagenx --help
 ```
 
-For the development version, replace `@v0.1.0a1` with `@main`. To pin a specific revision, use `@` followed by a reviewed full commit SHA.
+The command above preserves the original distribution name for the historical tag. For development after the rename reaches `main`, use a separate environment and install directly from the repository.
+
+```bash
+python -m pip install "git+https://github.com/shreya-mishra325/mutagenx.git@main"
+```
+
+Replace `main` with a reviewed full commit SHA to pin a specific revision.
 
 ### Run the examples from a checkout
 
@@ -460,7 +468,7 @@ These research directions represent planned and ongoing work rather than impleme
 
 ### Post-release planned development
 
-- [ ] Resolve the PyPI name conflict, verify publishing permissions and check for CLI name collisions
+- [ ] Verify publishing permissions for `mutagnx` and check for CLI name collisions
 - [ ] PyPI release
 - [ ] Custom non-applicability reasons
 - [ ] Stable mutation variants and dependency provenance
