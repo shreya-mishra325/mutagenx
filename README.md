@@ -1,5 +1,10 @@
 # MutagenX
 
+[![PyPI](https://img.shields.io/badge/PyPI-0.1.0a2-blue)](https://pypi.org/project/mutagnx/0.1.0a2/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](pyproject.toml)
+[![CI](https://github.com/shreya-mishra325/mutagenx/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shreya-mishra325/mutagenx/actions/workflows/ci.yml)
+[![Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE)
+
 **Mutation-driven verification for AI agent failure detectors.**
 
 MutagenX is an open-source Python library for evaluating the reliability of agent failure detectors through controlled execution-trace transformations, metamorphic testing, and dependency-aware counterexample minimization.
@@ -27,20 +32,27 @@ The core engine has no external runtime dependencies and requires neither model 
 
 ## Installation
 
-MutagenX requires Python 3.11 or later. Install the GitHub alpha release [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1) in a fresh virtual environment. Git and repository access are required.
+MutagenX requires Python 3.11 or later. Install the [PyPI alpha](https://pypi.org/project/mutagnx/0.1.0a2/) in a fresh virtual environment.
 
-**PyPI publication is pending.** Starting with `0.1.0a2`, the distribution name is `mutagnx`. Continue to use `import mutagenx` and the `mutagenx` command. After publication, install this alpha with `python -m pip install mutagnx==0.1.0a2`.
+```bash
+python -m pip install mutagnx==0.1.0a2
+mutagenx --help
+```
 
-To migrate from the GitHub alpha, create a fresh virtual environment. The old distribution and the [unrelated PyPI audio library](https://pypi.org/project/mutagenx/) both install files under `mutagenx/`. Installing `mutagnx` alongside either can overwrite files. Avoid `pip install mutagenx`.
+Use `mutagnx` for installation, `import mutagenx` in Python, and `mutagenx` on the command line.
+
+**Migrating from the GitHub alpha?** Create a new virtual environment. Both the earlier alpha and the [unrelated audio library](https://pypi.org/project/mutagenx/) install files under `mutagenx/`. Installing either alongside `mutagnx` can overwrite files. Avoid `pip install mutagenx`.
 
 ### Install directly from GitHub
+
+To reproduce the [original GitHub alpha](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), use Git and a separate virtual environment.
 
 ```bash
 python -m pip install "mutagenx @ git+https://github.com/shreya-mishra325/mutagenx.git@v0.1.0a1"
 mutagenx --help
 ```
 
-The command above preserves the original distribution name for the historical tag. For development after the rename reaches `main`, use a separate environment and install directly from the repository.
+To use the development version, install from `main` in a separate environment.
 
 ```bash
 python -m pip install "git+https://github.com/shreya-mishra325/mutagenx.git@main"
@@ -465,11 +477,11 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Complete independent review and hosted CI for the alpha release
 - [x] Review Git history and release artifacts for private information before public access
 - [x] Publish the GitHub alpha and verify installation from its tag in a clean environment
+- [x] Publish [mutagnx 0.1.0a2 on PyPI](https://pypi.org/project/mutagnx/0.1.0a2/) and verify installation in a clean environment
 
 ### Post-release planned development
 
-- [ ] Verify publishing permissions for `mutagnx` and check for CLI name collisions
-- [ ] PyPI release
+- [ ] Check for CLI name collisions
 - [ ] Custom non-applicability reasons
 - [ ] Stable mutation variants and dependency provenance
 - [ ] Dependency-aware delta debugging
