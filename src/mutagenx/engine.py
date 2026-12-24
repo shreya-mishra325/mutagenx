@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import Callable, Iterator, Literal
 
+from .limits import active
 from .contracts import evaluate_relation
 from .trace import Trace
 from .mutations import (
@@ -27,10 +28,16 @@ class DetectorExecution:
 
 
 def _execute(detector: Detector, trace: Trace) -> DetectorExecution:
+    if (budget := active.get()) is not None:
+        budget.charge("calls")
+        token = active.set(None)
     try:
         value = detector(trace)
     except Exception as exc:
         return DetectorExecution("exception", type_name=type(exc).__name__)
+    finally:
+        if budget is not None:
+            active.reset(token)
     if value is None:
         return DetectorExecution("abstained")
     if type(value) is not bool:

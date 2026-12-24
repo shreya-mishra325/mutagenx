@@ -23,7 +23,7 @@ For each attempted deletion, remove an event and its recorded transitive dependa
 ## Next milestone
 1. Extend the existing contracts, applicability rules, property tests and coverage reporting to additional independently labeled predicates.
 2. Establish real trace format and provenance requirements by inspecting authorized AutoFA examples. Build an adapter with explicit version and missing-evidence handling.
-3. Add subprocess isolation and timeouts for trusted-but-buggy functions; use genuine external sandboxing before accepting untrusted code.
+3. Evaluate stronger resource controls beyond [worker fault containment](docs/execution.md). Require separately enforced sandboxing before accepting untrusted code.
 4. Evaluate manually labeled detectors and traces; compare against random mutation and ordinary regression testing. Measure structural validity, contract validity, defect detection, reduction size and runtime separately.
 5. Only after reproducible baseline results, build optional MCP/agent-assisted repair with held-out regression tests.
 

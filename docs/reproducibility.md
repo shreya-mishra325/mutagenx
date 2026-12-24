@@ -67,3 +67,9 @@ Run reasons are `all_passed`, `violations_found`, `unresolved_cases` and `no_cas
 `stats.verification_detector_calls` and `stats.minimization_detector_calls` count actual invocations separately. Each entry in `stats.reductions` identifies its original result by zero-based index and contains [per-search work](minimization.md#work-accounting). Timing is deliberately excluded from stable reports. See the [synthetic evaluation](evaluation.md) for measured runs.
 
 The CLI adds no input paths, environment variables or source contents to the manifest. Hashes can reveal equality or permit guessing low-entropy inputs. A fingerprint does not authenticate its source. The manifest omits dependency identities, service responses, random state, clock and local edits to MutagenX itself. Stateful detectors, imported dependencies and external services can change results despite matching inputs. An operator name cannot distinguish custom edit variants. Preserve external state separately where necessary and use only trusted code.
+
+## Isolated execution and limits
+
+For runs using [Phase 8 options](execution.md), version 1 configuration includes each supplied `max_calls`, `max_cases` and `max_deletions` value. Isolation adds `isolate: true` and `timeout` in seconds (null for no deadline). Batch entries also record `jobs` and zero-based `batch_index`. Compare manifests per completed entry. Changing concurrency changes configuration even when the observed results agree. Workers receive independent detector state. Files and services remain shared.
+
+Count exhaustion and worker failures produce no completed manifest for the affected trace. Record the command separately for failed attempts. Prior reports can be stale.

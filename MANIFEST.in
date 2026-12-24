@@ -3,7 +3,7 @@ include CHANGELOG.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md
 include .github/workflows/ci.yml
 recursive-include docs *.md
 include examples/trace.json examples/detector.py examples/brittle-report.json
-include examples/evaluate.py examples/synthetic/detectors.py
+include examples/benchmark_execution.py examples/evaluate.py examples/synthetic/detectors.py
 include examples/synthetic/wording.json examples/synthetic/identifiers.json examples/synthetic/direction.json
 recursive-include tests *.py
 include .github/workflows/publish.yml

@@ -1,6 +1,6 @@
 # Architectural decision records
 
-These records explain the architectural choices visible in MutagenX `0.1.0a1`.
+These records describe MutagenX design decisions and their implementation status.
 
 | Record | Subject | Evidence |
 | --- | --- | --- |
@@ -21,12 +21,14 @@ These records explain the architectural choices visible in MutagenX `0.1.0a1`.
 | [0015](0015-detector-source-integrity-and-report-destination-safety.md) | Detector source integrity and report destination safety | Source snapshots and input alias checks |
 | [0016](0016-execution-manifests-and-work-accounting.md) | Execution manifests and work accounting | Artifact fingerprints, measured calls and search termination |
 | [0017](0017-dependency-aware-ddmin.md) | Dependency-aware delta debugging | Optional group deletions under the existing witness contract |
+| [0018](0018-isolated-detector-execution.md) | Isolated detector execution | Process lifetime, JSON responses and cleanup |
+| [0019](0019-execution-budgets-and-batches.md) | Execution budgets and ordered batches | Per-trace limits and failure semantics |
 
 ## Provenance
 
 Records 0001–0005 are retrospective. The initial repository commit `0284619` contains the implementation, [design notes](../../DESIGN.md) and [audit](../../AUDIT.md). The [project overview](../../README.md) also describes the implemented design. These sources establish behavior and some intent. They do not establish a historical comparison of alternatives or a formal approval process.
 
-The alternatives and rationale in those five records are retrospective analysis. Records 0006–0017 document decisions at implementation time, from Phase 2A through the addition of delta debugging.
+The alternatives and rationale in those five records are retrospective analysis. Records 0006–0019 document decisions at implementation time, from Phase 2A through isolated batch execution.
 
 ## Adding a record
 

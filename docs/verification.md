@@ -10,7 +10,7 @@ A structural error raises `mutagenx.MutationContractError` before either call fo
 
 After structural validation the engine checks evidence. Rejection produces a generated, unresolved result and prevents both calls. Otherwise it calls the detector on the original, then on the mutant unless the original raised an exception. An abstention or invalid return still allows the mutant call. The engine repeats the original call for each accepted pair. Keep detectors deterministic and free of side effects.
 
-The engine catches `Exception` around each detector call. `KeyboardInterrupt` and `SystemExit` propagate. Generator failures and detector loading are outside this boundary.
+The engine catches `Exception` around each detector call. In process, `KeyboardInterrupt` and `SystemExit` propagate. Generator failures and detector loading are outside this boundary.
 
 ## Execution diagnostics
 
@@ -189,7 +189,7 @@ Dependencies use ordinary Python imports, including their caches. Keep sources s
 
 ### Exit codes and report handling
 
-The CLI applies [`ExitCode`](../src/mutagenx/cli.py) in execution order.
+For [worker failures, per-trace limits and batch precedence](execution.md#termination-and-cancellation), see the execution guide. The default CLI applies [`ExitCode`](../src/mutagenx/cli.py) in execution order.
 
 1. Invalid arguments, including a malformed `--detector file.py:function` specification, or a trace that cannot be read or validated yield **2**. A successful `check` returns **0**.
 2. A report destination that aliases either input or fails the preflight check yields **4** before detector initialization.

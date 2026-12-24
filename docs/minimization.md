@@ -85,3 +85,7 @@ For n starting events, greedy scan lengths sum to at most n(n + 1)/2. For `ddmin
 One deletion can produce zero, one or many matching cases, including on the final budgeted attempt. Each such case can invoke the detector up to twice. The budget imposes no general limit on detector calls or generator work.
 
 See [minimize.py](../src/mutagenx/minimize.py), [ADR 0004](adr/0004-dependency-aware-reduction.md) and [ADR 0014](adr/0014-counterexample-witness-integrity.md).
+
+## Per-trace CLI limits
+
+[Independent limits](execution.md#work-limits) can interrupt either strategy across all violations. For example, two searches with `--max-checks 1` can each attempt one deletion. Adding `--max-deletions 1` blocks the second attempt and fails the trace. An expired worker deadline or hard count limit prevents publishing a partial reduction.

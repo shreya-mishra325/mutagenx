@@ -38,6 +38,10 @@ Phases 5A, 5B and 6A added a [versioned CLI manifest](reproducibility.md), [sear
 
 Phase 7 adds [dependency-aware delta debugging](minimization.md#dependency-aware-delta-debugging) alongside the default greedy reducer. Both preserve the ordered violation under the same witness checks.
 
+### Execution controls
+
+Phase 8 adds [per-trace workers, deadlines, execution budgets and ordered batches](execution.md) in the source tree. The [synthetic measurements](evaluation.md#worker-measurements) describe local costs.
+
 ## Initial public alpha requirements
 
 The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. [Version 0.1.0a2](https://pypi.org/project/mutagnx/0.1.0a2/) is available on PyPI.
@@ -63,8 +67,7 @@ We published `mutagnx` through [Trusted Publishing](testing.md#publishing-distri
 ### Execution and scalability
 
 - Measure detector calls, peak memory and report size on controlled graph families. Compare targeted generation and streamed reporting against the reference cases.
-- Define independent generator and detector invocation limits, hard timeouts and termination reasons. Test worker crashes and timeouts before batch use. Preserve deterministic result ordering under parallel execution.
-- Isolate detector execution in a worker process for fault containment. Evaluate sandboxing separately before accepting untrusted code.
+- Investigate memory, input and output quotas and containment of descendant processes across platforms. Evaluate sandboxing separately before accepting untrusted code.
 
 ### Trace interoperability
 
