@@ -34,6 +34,10 @@ Phase 4D addressed D5 and D6 with [detector source snapshots and report destinat
 
 Phases 5A, 5B and 6A added a [versioned CLI manifest](reproducibility.md), [search accounting](minimization.md#work-accounting) and [synthetic evaluations](evaluation.md). The manifest identifies the raw and canonical trace, detector entry point, operator requests and settings. Work statistics distinguish detector calls from deletion attempts. Three hand-authored scenarios exercise wording, identifier changes and inverted verdicts.
 
+### Counterexample search
+
+Phase 7 adds [dependency-aware delta debugging](minimization.md#dependency-aware-delta-debugging) alongside the default greedy reducer. Both preserve the ordered violation under the same witness checks.
+
 ## Initial public alpha requirements
 
 The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. [Version 0.1.0a2](https://pypi.org/project/mutagnx/0.1.0a2/) is available on PyPI.
@@ -54,7 +58,7 @@ We published `mutagnx` through [Trusted Publishing](testing.md#publishing-distri
 
 - Support custom non-applicability reasons and composable, dependency-preserving transformations. Specify semantic preconditions and independent evidence for additional directional predicates.
 - Identify stable mutation variants and fixed parameters separately from values recomputed during reduction. Record imported dependency provenance for replay. The current operator name, target and relation can describe multiple edits.
-- Investigate dependency-aware delta debugging and graph slicing. Compare reduction orders with exhaustive valid subsets on small inputs while preserving the witness. Report completed searches separately from budget exhaustion.
+- Compare dependency-aware delta debugging with graph slicing. Compare reduction orders with exhaustive valid subsets on small inputs while preserving the witness. Report completed searches separately from budget exhaustion.
 
 ### Execution and scalability
 

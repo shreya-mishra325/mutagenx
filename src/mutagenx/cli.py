@@ -89,6 +89,7 @@ def _manifest(
         "detector": {"source_sha256": sha256(source).hexdigest(),
                      "callable": args.detector.rpartition(":")[2]},
         "configuration": {
+            **({"strategy": "ddmin"} if args.strategy == "ddmin" else {}),
             "minimize": args.minimize, "max_checks": args.max_checks,
             "coverage": args.coverage, "diagnostics": args.diagnostics, "stats": args.stats,
         },
@@ -153,11 +154,12 @@ def _evaluate_run(
         row = result.to_dict(diagnostics=args.diagnostics)
         if args.minimize and result.outcome == "violation":
             op = next(op for op in ops if op.name == result.mutation.operator)
+            options = {"max_checks": args.max_checks, "strategy": args.strategy}
             if args.stats or manifest is not None:
-                reduced, work = minimize_with_stats(detector, result, op, max_checks=args.max_checks)
+                reduced, work = minimize_with_stats(detector, result, op, **options)
                 searches.append({"result_index": index, **asdict(work)})
             else:
-                reduced = minimize(detector, result, op, max_checks=args.max_checks)
+                reduced = minimize(detector, result, op, **options)
             row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
         rows.append(row)
     if not results or summary["unresolved"]:
@@ -179,6 +181,7 @@ def _evaluate_run(
         header["manifest"] = manifest
     if args.stats:
         header["stats"] = {
+            **({"strategy": "ddmin"} if args.strategy == "ddmin" else {}),
             "verification_detector_calls": sum(r.detector_calls for r in results),
             "minimization_detector_calls": sum(s["detector_calls"] for s in searches),
             "reductions": searches,
@@ -212,10 +215,14 @@ def main(argv: list[str] | None = None) -> int:
                      help="include detector execution details, printing the full report "
                           "including traces to stdout if --report is omitted")
     run.add_argument("--minimize", action="store_true")
+    run.add_argument("--strategy", choices=("greedy", "ddmin"),
+                     help="reduction strategy for --minimize (default greedy)")
     run.add_argument("--max-checks", type=_budget, metavar="N",
                      help=f"deletions per violation with --minimize (default {DEFAULT_MAX_CHECKS})")
     run.add_argument("--manifest", action="store_true", help="include input hashes and run metadata")
     run.add_argument("--stats", action="store_true", help="include detector calls and reduction work")
+    # These unambiguous prefixes of --stats predate --strategy.
+    run.add_argument("--s", "--st", dest="stats", action="store_true", help=argparse.SUPPRESS)
     contracts = run.add_mutually_exclusive_group()
     contracts.add_argument("--any-error-contract", action="store_true",
                            help="add the relative any-tool-error sensitivity test")
@@ -223,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
                            help="run only the status-backed check for removing a recorded error")
     args = parser.parse_args(argv)
     if args.command == "run":
+        if args.strategy is not None and not args.minimize:
+            parser.error("--strategy requires --minimize")
+        args.strategy = args.strategy or "greedy"
         if args.max_checks is not None and not args.minimize:
             parser.error("--max-checks requires --minimize")
         if args.max_checks is None:

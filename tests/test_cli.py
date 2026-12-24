@@ -534,3 +534,57 @@ def test_strict_decoding_prevents_module_initialization(tmp_path, raw):
         assert process.returncode == 2
         assert process.stdout == ""
         assert process.stderr == "Error: cannot read or validate trace\n"
+
+
+def test_strategy_selection_and_replay(tmp_path):
+    args = ["run", TRACE, "--detector", BRITTLE]
+    assert invoke(*args, "--strategy", "ddmin").returncode == 2
+    assert invoke(*args, "--minimize", "--strategy", "other").returncode == 2
+    args.extend(["--minimize", "--stats", "--manifest"])
+    default = invoke(*args)
+    assert default.returncode == 1
+    assert invoke(*args, "--strategy", "greedy").stdout == default.stdout
+    report = tmp_path / "result.json"
+    for flags in (args, args[:5]):
+        proc = invoke(*flags, "--strategy", "ddmin", "--report", str(report))
+        assert proc.returncode == 1
+        data = json.loads(report.read_text())
+        assert len(data["results"][0]["minimized"]["original"]["events"]) == 2
+        if "--manifest" in flags:
+            assert data["manifest"]["configuration"]["strategy"] == "ddmin"
+            assert data["stats"]["strategy"] == "ddmin"
+
+
+@pytest.mark.parametrize("flags", [[], ["--stats"], ["--manifest"], ["--stats", "--manifest"]])
+def test_cli_strategy_changes_witness(tmp_path, flags):
+    # Either context deletion alone reverses the verdicts. Only ddmin can
+    # delete both messages together while preserving the original polarity.
+    trace = tmp_path / "trace.json"
+    data = json.loads(Path(TRACE).read_text())
+    events = data["events"]
+    events.insert(0, events.pop())
+    trace.write_text(json.dumps(data))
+    detector = tmp_path / "detector.py"
+    detector.write_text(
+        'def detect(t):\n'
+        '    error = any(e.text == "Error: file not found" for e in t.events)\n'
+        '    return error != (len(t.events) == 3)\n'
+    )
+    for strategy, expected in (("greedy", ["note", "context", "call", "result"]),
+                               ("ddmin", ["call", "result"])):
+        report = tmp_path / f"{strategy}.json"
+        proc = invoke("run", str(trace), "--detector", f"{detector}:detect",
+                      "--minimize", "--max-checks", "4", "--strategy", strategy,
+                      "--report", str(report), *flags)
+        assert proc.returncode == 1, proc.stderr
+        row = json.loads(report.read_text())["results"][0]["minimized"]
+        assert [e["id"] for e in row["original"]["events"]] == expected
+        assert (row["before"], row["after"], row["outcome"]) == (True, False, "violation")
+
+
+@pytest.mark.parametrize("alias", ["--s", "--st"])
+def test_stats_abbreviations(alias):
+    args = ["run", TRACE, "--detector", ROBUST]
+    proc = invoke(*args, alias)
+    assert proc.returncode == 0
+    assert proc.stdout == invoke(*args, "--stats").stdout

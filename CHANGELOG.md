@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0a3
+
+- Add dependency-aware delta debugging with `--minimize --strategy ddmin` and `strategy="ddmin"` in Python. Greedy reduction remains the default.
+- Update the packaged README with PyPI installation instructions, the completed publication milestone and links that work outside GitHub.
+
 ## 0.1.0a2 - 2026-12-23
 
 - Published the first PyPI alpha as [mutagnx 0.1.0a2](https://pypi.org/project/mutagnx/0.1.0a2/). The Python namespace and CLI remain `mutagenx`.
