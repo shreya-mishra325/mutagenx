@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterator, Literal
+from typing import Callable, Iterator, Literal
 
 from .limits import active
 from .contracts import evaluate_relation
 from .engine import Detector, DetectorExecution, Result, _evaluate_valid_pair, _evidence_status
-from .mutations import Operator, evidence_error, generate_cases, require_text, validate_pair
+from .mutations import Mutation, Operator, evidence_error, generate_cases, require_text, validate_pair
 from .trace import Trace
 
 DEFAULT_MAX_CHECKS = 1000
@@ -99,6 +99,15 @@ def minimize_with_stats(
     max_checks: int = DEFAULT_MAX_CHECKS, strategy: Strategy = "greedy",
 ) -> tuple[Result, ReductionStats]:
     """Return the reduced witness and observed work for this search."""
+    return _reduce(result, operator, max_checks, strategy,
+                   lambda trace, mutation: _evaluate_valid_pair(detector, trace, mutation))
+
+
+def _reduce(
+    result: Result, operator: Operator, max_checks: int, strategy: Strategy,
+    assess: Callable[[Trace, Mutation], Result],
+) -> tuple[Result, ReductionStats]:
+    """Traverse candidate traces using the supplied pair assessment."""
     if type(strategy) is not str or strategy not in ("greedy", "ddmin"):
         raise ValueError("strategy must be greedy or ddmin")
     if type(max_checks) is not int or max_checks < 0:
@@ -142,7 +151,7 @@ def minimize_with_stats(
                         or mutation.target != result.mutation.target
                         or mutation.relation != result.mutation.relation):
                     continue
-                checked = _evaluate_valid_pair(detector, candidate, mutation)
+                checked = assess(candidate, mutation)
                 evaluated += 1
                 calls += checked.detector_calls
                 if (checked.outcome == "violation" and

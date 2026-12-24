@@ -40,7 +40,7 @@ Phase 7 adds [dependency-aware delta debugging](minimization.md#dependency-aware
 
 ### Execution controls
 
-Phase 8 adds [per-trace workers, deadlines, execution budgets and ordered batches](execution.md) in the source tree. The [synthetic measurements](evaluation.md#worker-measurements) describe local costs.
+Phase 8 adds [per-trace workers, deadlines, execution budgets and ordered batches](execution.md) in the source tree. Phase 8B adds [snapshot-bound validation](execution.md#worker-response-validation) of case completeness, diagnostics, budgets and reduced witnesses. The [synthetic measurements](evaluation.md#worker-measurements) describe local costs.
 
 ## Initial public alpha requirements
 

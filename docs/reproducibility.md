@@ -70,6 +70,8 @@ The CLI adds no input paths, environment variables or source contents to the man
 
 ## Isolated execution and limits
 
+The [private worker protocol](execution.md#worker-response-validation) checks both input snapshots independently of the public manifest option. Its version is separate from the execution manifest schema.
+
 For runs using [Phase 8 options](execution.md), version 1 configuration includes each supplied `max_calls`, `max_cases` and `max_deletions` value. Isolation adds `isolate: true` and `timeout` in seconds (null for no deadline). Batch entries also record `jobs` and zero-based `batch_index`. Compare manifests per completed entry. Changing concurrency changes configuration even when the observed results agree. Workers receive independent detector state. Files and services remain shared.
 
 Count exhaustion and worker failures produce no completed manifest for the affected trace. Record the command separately for failed attempts. Prior reports can be stale.

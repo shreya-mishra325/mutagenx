@@ -28,16 +28,26 @@ class DetectorExecution:
 
 
 def _execute(detector: Detector, trace: Trace) -> DetectorExecution:
-    if (budget := active.get()) is not None:
-        budget.charge("calls")
-        token = active.set(None)
+    budget = active.get()
+    if budget is None:
+        return _invoke(detector, trace)
+    budget.charge("calls")
+    token = active.set(None)
+    try:
+        execution = _invoke(detector, trace)
+    finally:
+        active.reset(token)
+    if budget.observations is not None:
+        detail = execution.verdict if execution.status == "verdict" else execution.type_name
+        budget.observations.append((execution.status, detail))
+    return execution
+
+
+def _invoke(detector: Detector, trace: Trace) -> DetectorExecution:
     try:
         value = detector(trace)
     except Exception as exc:
         return DetectorExecution("exception", type_name=type(exc).__name__)
-    finally:
-        if budget is not None:
-            active.reset(token)
     if value is None:
         return DetectorExecution("abstained")
     if type(value) is not bool:
@@ -109,13 +119,20 @@ def _evaluate_valid_pair(detector: Detector, trace: Trace, mutation: Mutation) -
                       "unresolved", error, evidence_status="rejected",
                       original_execution=prevented, mutant_execution=prevented)
 
-    status = _evidence_status(mutation)
     original = _execute(detector, trace)
     if original.status == "exception":
         mutant = DetectorExecution("prevented", prevented_by="original_exception")
     else:
         mutant = _execute(detector, mutation.trace)
 
+    return _observed_result(trace, mutation, original, mutant)
+
+
+def _observed_result(
+    trace: Trace, mutation: Mutation, original: DetectorExecution, mutant: DetectorExecution,
+) -> Result:
+    """Derive the public verdicts and outcome from a pair of execution records."""
+    status = _evidence_status(mutation)
     before, after = original.verdict, mutant.verdict
     statuses = (original.status, mutant.status)
     outcome: Outcome = "unresolved"
@@ -169,10 +186,16 @@ def verify_with_coverage(
     detector: Detector, trace: Trace, operators: list[Operator]
 ) -> tuple[list[Result], dict]:
     """Return ordered results and JSON-ready coverage for each operator request."""
+    return _collect_coverage(trace, _batches(detector, trace, operators))
+
+
+def _collect_coverage(
+    trace: Trace, batches: Iterator[tuple[Operator, str, list[Result]]],
+) -> tuple[list[Result], dict]:
     results: list[Result] = []
     rows = []
     applicable = decisive = 0
-    for operator, name, batch in _batches(detector, trace, operators):
+    for operator, name, batch in batches:
         results.extend(batch)
         counts = summarize(batch)
         applicable += bool(batch)

@@ -52,3 +52,20 @@ Five fresh interpreters importing the worker and exiting took a median 25.46 ms.
 Isolation added about 46–47 ms to these single runs, including startup, temporary files, JSON transfer and validation. Waiting can overlap across workers. The measurements cannot predict scaling for CPU-heavy detectors, dense graphs or large reports.
 
 Memory is a separate single-worker sample of process peak RSS through the last detector call using `resource.getrusage`. It excludes later serialization peaks, the supervisor and concurrent workers. The script reports RSS only on macOS and Linux. On the test host `RLIMIT_RSS` and `RLIMIT_AS` shared a resource identifier, and setting a 64 MiB soft address-space limit in a disposable process raised `ValueError`. Address space, resident memory and combined process-tree memory are different quantities. No portable memory limit is claimed.
+
+## Worker validation cost
+
+The [validation harness](../examples/benchmark_validation.py) obtains a real worker response once per scenario. It times nine warm parent decodes and measures peak Python allocations with `tracemalloc` during a separate decode. The input is a sequence of independent file-read calls and recorded errors. The detector checks the parity of matching error messages. Runs request coverage, diagnostics, statistics and a manifest. Reduction uses greedy search with four deletion attempts per violation.
+
+The following measurements compare merged Phase 8 (protocol 1, tree at `8d027a2`) and Phase 8B (protocol 2) on macOS 27.2 arm64 and CPython 3.13.14. Run the same script with `PYTHONPATH` pointing to each checkout's `src` directory, for example `PYTHONPATH=src python examples/benchmark_validation.py`.
+
+| Call/result pairs | Reduction | Worker calls, verification + reduction | Median ms v1 | Median ms v2 | Peak KiB v1 | Peak KiB v2 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Off | 4 + 0 | 0.049 | 0.070 | 23 | 35 |
+| 1 | On | 4 + 0 | 0.059 | 0.101 | 29 | 44 |
+| 8 | Off | 18 + 0 | 0.555 | 0.654 | 221 | 310 |
+| 8 | On | 18 + 56 | 1.052 | 2.309 | 414 | 619 |
+| 32 | Off | 66 + 0 | 7.515 | 7.288 | 2846 | 3866 |
+| 32 | On | 66 + 248 | 15.068 | 60.354 | 5619 | 7624 |
+
+For the largest reduction the extra median time was 45.286 ms and peak allocations increased by 2005 KiB. Validation repeats deterministic generation and search, including off-target edits. It holds the decoded report and a reconstructed report concurrently. Costs depend on trace size, case count and search path. These samples exclude file capture, preallocated payload and snapshot memory, worker startup and execution, and publication. They measure local decoder costs only. Small timing differences may reflect noise.
