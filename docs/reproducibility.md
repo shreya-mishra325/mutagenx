@@ -55,7 +55,7 @@ To exercise the comparison, run the replay command on a copy of the trace with a
 | `trace.canonical_sha256` | SHA-256 of the normalized v1 encoding defined below |
 | `detector.source_sha256`, `detector.callable` | SHA-256 of the exact bytes compiled and the selected attribute name |
 | `operators` | Ordered requests, including those that yielded no mutations |
-| `configuration` | `coverage`, `diagnostics`, `stats`, `minimize` and the per-violation `max_checks` value, inactive when minimization is disabled |
+| `configuration` | `coverage`, `diagnostics`, `stats`, `minimize` and the per-violation `max_checks` value, inactive when minimization is disabled. Replay `strategy: "ddmin"` with `--strategy ddmin`. An absent strategy means greedy when minimizing. |
 | `execution` | Verification `outcome`, `exit_code`, `stop_reason` and ordered `reductions` with zero-based `result_index` and `stop_reason` |
 
 All digests use lowercase hexadecimal. For canonical encoding, validate with `Trace.from_bytes(raw)`, call `to_dict()` to expand defaults, then use `json.dumps(data, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("ascii")` with no trailing newline. This preserves Unicode code points, event order and dependency order. It ignores JSON formatting and key order. It does not infer semantic equivalence.

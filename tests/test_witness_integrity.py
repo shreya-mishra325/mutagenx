@@ -29,7 +29,8 @@ def unexpected_call(trace):
 @pytest.mark.parametrize("field, value", [
     ("operator", "other"), ("target", "other"), ("relation", "always_positive"),
 ], ids=["operator", "target", "relation"])
-def test_single_field_drift(field, value):
+@pytest.mark.parametrize("strategy", ["greedy", "ddmin"])
+def test_single_field_drift(field, value, strategy):
     def generate(trace):
         case = edit(trace)
         yield case if len(trace.events) == 2 else replace(case, **{field: value})
@@ -48,7 +49,7 @@ def test_single_field_drift(field, value):
         calls.append(trace)
         return detects_x(trace)
 
-    reduced = minimize(detector, initial, operator, max_checks=1)
+    reduced = minimize(detector, initial, operator, max_checks=1, strategy=strategy)
     assert calls == []
     assert reduced is initial
 

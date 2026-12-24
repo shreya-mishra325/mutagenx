@@ -1,12 +1,14 @@
 # Counterexample minimization
 
-`minimize(detector, result, operator, *, max_checks=1000)` returns a `Result`. Supply a violation, the same detector and the generating operator.
+`minimize(detector, result, operator, *, max_checks=1000, strategy="greedy")` returns a `Result`. Supply a violation, the same detector and the generating operator.
 
 At entry the reducer captures the requested name and checks the [original and mutant](mutation-contracts.md#runtime-validation). The result must name that operator, report a violation and contain two exact Boolean verdicts that violate its relation. Any supplied execution records must confirm those verdicts. The reducer validates the evidence and checks any supplied evidence status. Legacy results may omit diagnostics and status.
 
 An inconsistent witness or invalid budget raises `ValueError`. The budget must be an exact nonnegative Python `int`. Booleans, integer subclasses and floats are rejected. Structural contract errors raise `MutationContractError`, a subclass of `ValueError`. A zero budget still validates the witness, then returns it unchanged. Entry validation never calls the detector.
 
 ## Search algorithm
+
+The default `greedy` strategy works as follows.
 
 1. Start with the supplied result as the current witness.
 2. Visit events of its original trace in reverse order. For each event, [remove it and all recorded descendants](trace-model.md#validation-and-deletion).
@@ -15,6 +17,22 @@ An inconsistent witness or invalid budget raises `ValueError`. The budget must b
 5. Return the current witness after a full unsuccessful scan or when the budget runs out.
 
 Matching the ordered pair prevents a change from `(True, False)` to `(False, True)` from being mistaken for the same invariance failure. The reducer never edits just the mutant.
+
+## Dependency-aware delta debugging
+
+Use `strategy="ddmin"` in either Python function or run the following from the checkout.
+
+```bash
+mutagenx run examples/trace.json --detector examples/detector.py:brittle --minimize --strategy ddmin --stats
+```
+
+The example returns exit code 1 for the reproduced violation. Both strategies use the same mutation regeneration, evidence validation and witness checks.
+
+Start with two contiguous chunks in trace order. Try keeping each chunk by deleting the rest, then try deleting each chunk. A retained chunk can shrink further when it depends on removed events. At two chunks the second pass would repeat the first, so it is omitted. When neither pass succeeds, double the number of chunks up to the number of remaining events. The final pass includes individual deletions. A singleton has one possible deletion.
+
+After a successful keep, restart with two chunks. After a successful drop, decrease the partition count by one. Both counts are capped by the new trace length. An empty trace ends the search.
+
+Each attempted deletion consumes one check, including repeated outcomes from dependency closure. Within a scan of one witness, identical surviving event sets are regenerated only once. This assumes deterministic execution. For example, removing a call and removing the call together with its result may leave the same trace.
 
 ## Worked example
 
@@ -62,7 +80,7 @@ For an [evidence-backed violation](verification.md#recorded-tool-error-evidence)
 
 Matching operator, target, relation and ordered verdicts preserves the witness under this rule. It cannot establish exact transformation-variant identity. A custom generator may change its edit or assumption under the same name. Even the built-in rename prefix can change when a conflicting ID disappears.
 
-For n starting events, the scan lengths sum to at most n(n + 1)/2. The candidate count is bounded by the smaller of that value and `max_checks`. Each candidate requires O(n + m) time for deletion plus regeneration, structural checks and evaluation. Comparing the two traces of each visited case can inspect all events and dependencies. A built-in has at most one matching case per candidate, though wording generation may rebuild other errors first.
+For n starting events, greedy scan lengths sum to at most n(n + 1)/2. For `ddmin`, doubling the partition count gives O(n) attempts per scan and O(n²) attempts overall. Both stop at `max_checks`. The per-scan cache uses one byte per original event per distinct candidate, at most O(n × min(n, max_checks)) bytes plus set overhead. Each candidate requires O(n + m) time for deletion plus regeneration, structural checks and evaluation. Comparing the two traces of each visited case can inspect all events and dependencies. A built-in has at most one matching case per candidate, though wording generation may rebuild other errors first.
 
 One deletion can produce zero, one or many matching cases, including on the final budgeted attempt. Each such case can invoke the detector up to twice. The budget imposes no general limit on detector calls or generator work.
 

@@ -54,7 +54,9 @@ For each input, enumerate up to 128 subsets in original order. Exclude missing p
 
 The reference simulates reverse-order deletions using graph reachability and membership in this witness set. Compare its attempted candidates with the production generator's inputs, including attempts with no matching mutation. Check budgets from 0 to 10 and a separate complete run with n(n + 1)/2 attempts available. Each successful deletion strictly decreases n. The budget counts candidate deletions and imposes no general limit on detector calls or generator work.
 
-Only the complete run contributes to the reported size gap. In a fixed case, removing either independent context message reverses the verdicts, while removing both preserves them. Greedy search retains four events and the optimum has two.
+Only the complete run contributes to the reported size gap. In a fixed case, removing either independent context message reverses the verdicts, while removing both preserves them. Greedy search retains four events and the optimum has two. The [CLI tests](../tests/test_cli.py) run this example with both strategies and inspect the reduced event IDs with and without statistics and manifests. They verify that delta debugging reaches two events.
+
+The [accounting tests](../tests/test_accounting.py) also use eight events with only three admissible sequences of IDs. Checks 1 through 6 try keeping each half and each quarter. Check 7 drops the first quarter, leaving six events. The next scan uses three partitions and drops the middle pair on check 12. Budgets immediately before and after each acceptance distinguish this search from skipping group deletions or always restarting with two partitions.
 
 [Witness regressions](../tests/test_witness_integrity.py) vary the operator, target and relation independently. Each altered case would still violate its relation with the same ordered verdicts. A call log checks that the reducer skips it before execution. A separate case reverses the verdicts while retaining a violation. Other checks cover malformed inputs, legacy results, repeated matches within one deletion and fresh evidence after a stale case.
 
@@ -85,8 +87,8 @@ The [source manifest](../MANIFEST.in) includes Python tests and their support mo
 
 ## Publishing distributions
 
-The manual [publishing workflow](../.github/workflows/publish.yml) accepts only a tag matching the package version, such as `v0.1.0a2`. Configure separate GitHub environments named `testpypi` and `pypi`. Restrict deployments to protected release tags and require independent approval for production.
+The manual [publishing workflow](../.github/workflows/publish.yml) accepts only a tag matching the package version, such as `v0.1.0a3`. Configure separate GitHub environments named `testpypi` and `pypi`. Restrict deployments to protected release tags and require independent approval for production.
 
 Register a [pending Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for `mutagnx` on each index separately. Use owner `shreya-mishra325`, repository `mutagenx`, workflow filename `publish.yml` and the corresponding environment name. Only publishing jobs can request an OIDC token. No stored API token is needed.
 
-After review and passing CI, dispatch against the release tag with `testpypi` selected. Verify installation in a fresh environment using `python -m pip install --index-url https://test.pypi.org/simple/ --no-deps mutagnx==0.1.0a2`. Check `python -c "import mutagenx; print(mutagenx.__version__)"` and `mutagenx --help`. Production requires a separate dispatch selecting `pypi`. Each dispatch rebuilds and tests the selected tag. Confirm the commit matches the tested revision before approval.
+After review and passing CI, dispatch against the release tag with `testpypi` selected. Verify installation in a fresh environment using `python -m pip install --index-url https://test.pypi.org/simple/ --no-deps mutagnx==0.1.0a3`. Confirm that `python -c "import mutagenx; print(mutagenx.__version__)"` prints the selected tag's version without its leading `v`. Check `mutagenx --help` and the rendered README on TestPyPI. Production requires a separate dispatch selecting `pypi`. Each dispatch rebuilds and tests the selected tag. Confirm the commit matches the tested revision before approval.
