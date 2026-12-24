@@ -10,9 +10,11 @@ Install [`mutagnx` from PyPI](README.md#installation) in a fresh environment. Th
 
 The CLI compiles one snapshot of a trusted `.py` entry point, bypassing its bytecode cache. This does not authenticate the source or control how dependencies are imported or cached. Module initialization, detector calls and custom Python operators run with the current process's permissions. Review code and dependencies before execution. Do not run untrusted code or expose credentials to a detector.
 
-There is no sandbox, execution timeout or enforced limit on trace size, generated cases or report size. A minimization budget limits deletion attempts only. Use authorized, bounded inputs and an appropriately restricted environment.
+The default in-process mode has no timeout. [Isolated runs and batches](docs/execution.md) support per-worker deadlines and count limits. They do not sandbox code. Workers inherit access to credentials, files and external services. JSON response validation does not authenticate detector behavior. Use authorized, bounded inputs in a restricted environment.
 
-The CLI omits exception messages and tracebacks from handled trace, loading, internal verification and report errors. Detector call diagnostics omit invalid return values, but type names can still reveal details. Module code and dependencies can print sensitive data directly or exit with their own status. Argument errors can echo command-line values. Keep secrets out of arguments.
+No memory, input-byte, output-byte or disk quota is enforced. Workers and the parent can exhaust resources. A private temporary directory holds worker responses and may contain a trace copy. Abrupt termination can leave data behind. POSIX cleanup targets the worker process group. Windows cleanup covers only the direct child. Detached descendants can survive. Do not rely on cleanup after forced termination of the parent.
+
+The CLI omits exception messages and tracebacks from handled trace, loading, internal verification and report errors. Detector call diagnostics omit invalid return values, but type names can still reveal details. In-process code can print sensitive data directly or exit with its own status. Isolated worker stdout and stderr are discarded, but other output channels remain accessible. Argument errors can echo command-line values. Keep secrets out of arguments.
 
 ## Report files
 

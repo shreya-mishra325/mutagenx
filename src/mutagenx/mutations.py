@@ -7,6 +7,7 @@ from typing import Iterable, Iterator, Literal, Protocol
 from .contracts import Relation as Relation, evaluate_relation, validate_relation
 from .evidence import ToolErrorEvidence, has_recorded_tool_error, tool_error_evidence
 from .trace import Event, Trace
+from .limits import active
 
 NonApplicabilityReason = Literal[
     "empty_trace",
@@ -89,6 +90,11 @@ def generate_cases(operator: Operator, trace: Trace) -> Iterator[Mutation]:
         raise MutationContractError("generate must return an iterable of mutations") from exc
 
 
+def _reserve_case() -> None:
+    if (budget := active.get()) is not None:
+        budget.charge("cases")
+
+
 class ErrorWording:
     """Only transform an enumerated, equivalent error message."""
     name = "error-wording"
@@ -96,6 +102,7 @@ class ErrorWording:
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         for e in trace.events:
             if e.kind == "tool_result" and e.status == "error" and e.text == "Error: file not found":
+                _reserve_case()
                 yield Mutation(self.name, e.id, "same",
                                trace.replace_event(e.id, text="FileNotFoundException"),
                                "Detector concerns tool failure, not the exact error string.")
@@ -108,6 +115,7 @@ class RenameIDs:
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         if not trace.events:
             return
+        _reserve_case()
         # Select a prefix absent from every original ID, so renaming always changes IDs.
         prefix = "mut_"
         while any(e.id.startswith(prefix) for e in trace.events):
@@ -141,6 +149,7 @@ class ResolveSingleError:
         e = _resolution_target(trace)
         if isinstance(e, str):
             return
+        _reserve_case()
         yield Mutation(self.name, e.id, "flip",
                        trace.replace_event(e.id, status="ok", text="File contents retrieved"),
                        "Detector means any recorded tool error; exactly one error becomes success. Synthetic, not replayed.")
@@ -187,8 +196,12 @@ def evidence_error(original: Trace, mutation: Mutation) -> str | None:
     if not isinstance(evidence, ToolErrorEvidence):
         return "missing or invalid tool-error evidence"
 
-    # Recompute the exact edit and both labels, even for externally supplied cases.
-    expected = next(iter(DirectionalResolveSingleError().generate(original)), None)
+    # Reconstruct the exact edit and labels without charging a second case.
+    token = active.set(None)
+    try:
+        expected = next(iter(DirectionalResolveSingleError().generate(original)), None)
+    finally:
+        active.reset(token)
     if mutation != expected:
         return "tool-error evidence or transformation does not match the original trace"
     # Dataclass equality alone would accept integer substitutes for Boolean labels.

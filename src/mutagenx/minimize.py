@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterator, Literal
 
+from .limits import active
 from .contracts import evaluate_relation
 from .engine import Detector, DetectorExecution, Result, _evaluate_valid_pair, _evidence_status
 from .mutations import Operator, evidence_error, generate_cases, require_text, validate_pair
@@ -122,6 +123,8 @@ def minimize_with_stats(
         for roots, next_parts in _deletions(current.original, strategy, parts):
             if checks >= max_checks:
                 break
+            if (budget := active.get()) is not None:
+                budget.charge("deletions")
             candidate = current.original.remove(roots)
             checks += 1
             if strategy == "ddmin":

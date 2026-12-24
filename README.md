@@ -226,7 +226,7 @@ Subject to the following constraints:
 
 Greedy reduction tries one event at a time in reverse order. With `--minimize --strategy ddmin`, the reducer tries groups of events together. This can remove two context messages even when deleting either one alone changes the verdict pair. Neither strategy guarantees a globally smallest example.
 
-The default budget is 1,000 attempted deletions per violation. Each deletion includes the selected events and their recorded descendants. A single attempt may generate multiple mutations and invoke the detector more than twice. The budget limits deletion attempts, with no hard limit on detector calls or elapsed time.
+The default budget is 1,000 attempted deletions per violation. Each deletion includes the selected events and their recorded descendants. A single attempt may generate multiple mutations and invoke the detector more than twice. Separate CLI limits can bound calls and worker time.
 
 In Python, pass `strategy="ddmin"` to `minimize()` or `minimize_with_stats()`. Both default to `"greedy"`.
 
@@ -288,10 +288,17 @@ For a violation, `minimize_with_stats(detector, result, operator, max_checks=100
 
 ## CLI Reference
 
+The [Phase 8 execution options](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/execution.md) require this checkout. They are absent from the published 0.1.0a3 package.
+
 | Command or option | Description |
 | --- | --- |
 | `mutagenx check` | Validate an execution trace |
 | `mutagenx run` | Evaluate a detector against trace mutations |
+| `mutagenx batch` | Verify traces in independent processes, returning results in input order |
+| `--jobs N` | Set batch concurrency (default 1) |
+| `--isolate` | Run a single trace in a fresh process |
+| `--timeout S` | Set a wall-clock deadline in seconds for each isolated worker |
+| `--max-calls N`, `--max-cases N`, `--max-deletions N` | Limit detector calls, generated cases and reduction attempts across one trace |
 | `--detector` | Execute a trusted Python source file as `file.py:function` |
 | `--minimize` | Reduce violating counterexamples |
 | `--strategy {greedy,ddmin}` | Select the search used with `--minimize` (default `greedy`) |
@@ -322,9 +329,11 @@ uv run mutagenx run --help
 | `2` | Invalid arguments or trace, unresolved checks, or no generated cases |
 | `3` | Detector loading failed |
 | `4` | Unsafe report destination, JSON serialization failure or report writing failure |
-| `5` | Internal failure during verification, minimization or result construction |
+| `5` | Internal failure, worker failure or invalid worker response |
+| `6` | Worker timeout or exhausted per-trace limit |
+| `130` | Interrupted worker supervision |
 
-An unresolved check takes precedence over a violation. Codes 4 and 5 suppress the CLI summary. The CLI rejects report paths that alias the trace or detector, including symbolic and hard links. Publication replaces an independent destination symlink itself and leaves its target unchanged. See [exit precedence and report handling](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#exit-codes-and-report-handling).
+An unresolved check takes precedence over a violation. A single run interrupted by an operational failure emits no summary. Batch reports individual failures on stdout and preserves the previous file. The CLI rejects report paths that alias the trace or detector, including symbolic and hard links. Publication replaces an independent destination symlink itself and leaves its target unchanged. See [exit precedence and report handling](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#exit-codes-and-report-handling).
 
 ### Execution Manifests and Reproducibility
 
@@ -431,6 +440,8 @@ MutagenX separates trace representation, transformation, verification, and reduc
 | `evidence.py` | Independent reference labels for recorded tool errors |
 | `engine.py` | Detector execution, result aggregation and operator coverage |
 | `minimize.py` | Dependency-aware counterexample reduction |
+| `isolation.py`, `_worker.py` | Worker supervision and execution |
+| `limits.py` | Per-trace work budgets |
 | `cli.py` | Command-line interface and report generation |
 
 The architecture prioritizes deterministic execution, explicit behavioral assumptions, minimal runtime dependencies, and separation of concerns.
@@ -455,7 +466,7 @@ MutagenX explores open problems at the intersection of software verification, pr
 | Semantic validation | Distinguish meaningful trace transformations from merely structurally valid ones |
 | Counterexample minimization | Compare greedy reduction and delta debugging with graph slicing |
 | Trace interoperability | Support execution traces from AutoFA and other agent evaluation frameworks |
-| Detector execution | Introduce bounded execution and appropriate isolation |
+| Detector execution | Evaluate resource controls and stronger isolation |
 | Agentic repair | Investigate counterexample-guided detector repair through validated feedback loops |
 | Experimental evaluation | Establish reproducible benchmarks, baseline comparisons, and ablation studies |
 
@@ -470,6 +481,7 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Immutable traces, dependency validation and deterministic mutation operators
 - [x] Python API and CLI with six relations, recorded-error evidence and greedy minimization
 - [x] Dependency-aware delta debugging
+- [x] Opt-in process isolation, per-trace work limits, worker deadlines and ordered parallel batches
 - [x] Coverage, execution diagnostics, run manifests and work statistics
 - [x] Regression tests, property-based reference checks and three synthetic evaluations
 
@@ -486,8 +498,7 @@ These research directions represent planned and ongoing work rather than impleme
 - [ ] Check for CLI name collisions
 - [ ] Custom non-applicability reasons
 - [ ] Stable mutation variants and dependency provenance
-- [ ] Detector execution isolation
-- [ ] Resource limits, hard timeouts and parallel execution
+- [ ] Stronger resource controls and sandbox evaluation
 - [ ] NVIDIA AutoFA interoperability
 - [ ] OpenTelemetry interoperability
 - [ ] MCP-based agentic detector repair
@@ -506,7 +517,7 @@ MutagenX is currently an early-stage research implementation.
 - The current implementation supports a minimal trace schema and a limited set of mutation operators.
 - Direct interoperability with external agent evaluation frameworks is not yet available.
 
-Detector functions execute with the host process's permissions. There is currently no execution sandbox or timeout mechanism. Only trusted detector implementations and authorized trace data should be used. See the [security policy](https://github.com/shreya-mishra325/mutagenx/blob/main/SECURITY.md) for safe handling and private vulnerability reporting.
+Detector functions execute with the host process's permissions. Optional worker deadlines provide fault containment. There is no security sandbox. Only trusted detector implementations and authorized trace data should be used. See the [security policy](https://github.com/shreya-mishra325/mutagenx/blob/main/SECURITY.md) for safe handling and private vulnerability reporting.
 
 ## Development
 
@@ -543,6 +554,7 @@ mutagenx/
 ├── docs/
 │   ├── adr/
 │   ├── audits/
+│   ├── execution.md
 │   ├── evaluation.md
 │   └── reproducibility.md
 ├── src/
@@ -555,9 +567,13 @@ mutagenx/
 │       ├── evidence.py
 │       ├── engine.py
 │       ├── minimize.py
+│       ├── limits.py
+│       ├── isolation.py
+│       ├── _worker.py
 │       └── cli.py
 ├── examples/
 │   ├── synthetic/
+│   ├── benchmark_execution.py
 │   └── evaluate.py
 ├── tests/
 ├── CHANGELOG.md
