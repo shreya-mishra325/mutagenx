@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -14,11 +15,20 @@ from tempfile import TemporaryDirectory
 import threading
 from time import monotonic
 
-from . import __version__
-from .contracts import evaluate_relation
-from .evidence import tool_error_evidence
-from .mutations import DirectionalResolveSingleError
+from . import cli
+from .engine import DetectorExecution, Result, _collect_coverage, _observed_result
+from .limits import Budget, LimitReached, active
+from .minimize import ReductionStats, _reduce
+from .mutations import Mutation, Operator
 from .trace import Trace, _reject_constant, _unique_object
+
+
+@dataclass(frozen=True)
+class _Request:
+    args: argparse.Namespace
+    trace: Trace
+    raw: bytes
+    source: bytes
 
 
 def _require(condition: bool) -> None:
@@ -26,125 +36,95 @@ def _require(condition: bool) -> None:
         raise ValueError("invalid worker response")
 
 
-def _same_json(left: object, right: object) -> bool:
-    # Plain dict equality accepts True in place of 1.
-    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True)
+def _same_json(actual: object, expected: object) -> bool:
+    """Compare closed schemas without allocating two serialized reports."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(actual, dict) and isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            _same_json(actual[key], value) for key, value in expected.items()
+        )
+    if isinstance(actual, list) and isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            _same_json(a, b) for a, b in zip(actual, expected)
+        )
+    return actual == expected
 
 
-def _validate_row(row: dict, diagnostics: bool) -> None:
-    for key in ("operator", "target", "assumption", "relation"):
-        _require(type(row[key]) is str and bool(row[key].strip()))
-    _require(type(row["reason"]) is str)
-    valid = evaluate_relation(row["relation"], row["before"], row["after"])
-    outcome = "unresolved" if valid is None else "pass" if valid else "violation"
-    _require(row["outcome"] == outcome)
-    original = Trace.from_dict(row["original"])
-    mutant = Trace.from_dict(row["mutant"])
-    _require(original != mutant)
-    if row["operator"] == DirectionalResolveSingleError.name:
-        expected = tool_error_evidence(original, mutant)
-        _require(row["relation"] == "positive_to_negative")
-        _require(expected.expected_before and not expected.expected_after)
-        _require(row["evidence_status"] == "validated")
-        _require(_same_json(row["evidence"], expected.to_dict()))
-    if diagnostics:
-        _require(set(row["diagnostics"]) == {"original", "mutant"})
-        for execution in row["diagnostics"].values():
-            _require(execution["status"] in (
-                "verdict", "abstained", "exception", "invalid_return", "prevented"
-            ))
-            verdict = execution["verdict"]
-            _require(type(verdict) is bool if execution["status"] == "verdict" else verdict is None)
+def _execution(entry: object) -> DetectorExecution:
+    """Decode one actual invocation. Prevention is inferred from execution order."""
+    if not isinstance(entry, list) or len(entry) != 2:
+        raise ValueError("invalid execution record")
+    status, detail = entry
+    if status == "verdict" and type(detail) is bool:
+        return DetectorExecution("verdict", verdict=detail)
+    if status == "abstained" and detail is None:
+        return DetectorExecution("abstained")
+    if status in ("exception", "invalid_return") and type(detail) is str:
+        return DetectorExecution(status, type_name=detail)
+    raise ValueError("invalid execution record")
 
 
-def _validate_stats(stats: dict, rows: list, minimized: list[int], args: argparse.Namespace) -> None:
-    verification = stats["verification_detector_calls"]
-    _require(type(verification) is int and len(rows) <= verification <= 2 * len(rows))
-    reductions = stats["reductions"]
-    _require(type(reductions) is list)
-    _require(_same_json([r["result_index"] for r in reductions], minimized))
-    for search in reductions:
-        for key in ("attempted_deletions", "generated_candidates", "evaluated_candidates",
-                    "accepted_reductions", "detector_calls"):
-            _require(type(search[key]) is int and search[key] >= 0)
-        _require(search["stop_reason"] in ("search_complete", "budget_exhausted"))
-        _require(search["accepted_reductions"] <= search["attempted_deletions"] <= args.max_checks)
-        evaluated = search["evaluated_candidates"]
-        _require(search["accepted_reductions"] <= evaluated <= search["generated_candidates"])
-        _require(evaluated <= search["detector_calls"] <= 2 * evaluated)
-    calls = sum(r["detector_calls"] for r in reductions)
-    _require(_same_json(stats["minimization_detector_calls"], calls))
-    cases = len(rows) + sum(r["generated_candidates"] for r in reductions)
-    deletions = sum(r["attempted_deletions"] for r in reductions)
-    _require(args.max_calls is None or verification + calls <= args.max_calls)
-    _require(args.max_cases is None or cases <= args.max_cases)
-    _require(args.max_deletions is None or deletions <= args.max_deletions)
+def _expected(request: _Request, observations: list) -> dict:
+    """Reconstruct deterministic work using only parent inputs and execution data."""
+    args, trace = request.args, request.trace
+    budget = Budget(cli._limits(args))
+    ops = cli._operators(args)
+
+    def consume() -> DetectorExecution:
+        position = budget.used["calls"]
+        budget.charge("calls")
+        _require(position < len(observations))
+        return _execution(observations[position])
+
+    def assess(original: Trace, mutation: Mutation) -> Result:
+        first = consume()
+        if first.status == "exception":
+            second = DetectorExecution("prevented", prevented_by="original_exception")
+        else:
+            second = consume()
+        return _observed_result(original, mutation, first, second)
+
+    def reduce(result: Result, operator: Operator) -> tuple[Result, ReductionStats]:
+        return _reduce(result, operator, args.max_checks, args.strategy, assess)
+
+    token = active.set(budget)
+    try:
+        batches = ((op, op.name, [assess(trace, m) for m in op.generate(trace)]) for op in ops)
+        results, coverage = _collect_coverage(trace, batches)
+        manifest = cli._manifest(args, trace, request.raw, request.source) if args.manifest else None
+        report = cli._assemble_report(args, ops, results, coverage if args.coverage else None,
+                                      manifest, reduce)
+        expected = {"report": report}
+    except LimitReached as exc:
+        expected = {"error": "max_" + str(exc), "used": budget.used}
+    finally:
+        active.reset(token)
+    _require(budget.used["calls"] == len(observations))
+    return expected
 
 
-def _decode(payload: bytes, index: int, args: argparse.Namespace) -> dict:
-    from .cli import _completion, _settings
-
+def _decode(payload: bytes, index: int, request: _Request) -> dict:
     packet = json.loads(payload.decode("ascii"), object_pairs_hook=_unique_object,
                         parse_constant=_reject_constant)
-    _require(set(packet) == {"version", "index", "result"})
-    _require(type(packet["version"]) is int and packet["version"] == 1)
+    _require(type(packet) is dict and set(packet) == {
+        "version", "index", "inputs", "observations", "result"
+    })
+    _require(type(packet["version"]) is int and packet["version"] == 2)
     _require(type(packet["index"]) is int and packet["index"] == index)
+    binding = cli._binding(request.args, request.raw, request.source)
+    _require(_same_json(packet["inputs"], binding))
+    observations = packet["observations"]
     result = packet["result"]
-    if "error" in result:
-        reason = result["error"]
-        if reason in ("max_calls", "max_cases", "max_deletions"):
-            _require(set(result) == {"error", "used"})
-            used = result["used"]
-            _require(set(used) == {"calls", "cases", "deletions"})
-            for name, value in used.items():
-                limit = getattr(args, "max_" + name)
-                _require(type(value) is int and value >= 0 and (limit is None or value <= limit))
-            _require(used[reason[4:]] == getattr(args, reason))
-        else:
-            _require(set(result) == {"error"})
-            _require(reason in ("invalid_trace", "load_failure", "internal_failure"))
-        return result
-
-    _require(set(result) == {"report"})
-    report = result["report"]
-    optional = {k for k in ("coverage", "stats", "manifest") if getattr(args, k)}
-    _require(set(report) == {"summary", "results"} | optional)
-    rows = report["results"]
-    _require(type(rows) is list)
-    counts = dict.fromkeys(("pass", "violation", "unresolved"), 0)
-    for row in rows:
-        _validate_row(row, args.diagnostics)
-        counts[row["outcome"]] += 1
-        _require(("minimized" in row) == (args.minimize and row["outcome"] == "violation"))
-        if "minimized" in row:
-            reduced = row["minimized"]
-            _validate_row(reduced, args.diagnostics)
-            for key in ("operator", "target", "relation", "before", "after", "outcome"):
-                _require(reduced[key] == row[key])
-    decisive = counts["pass"] + counts["violation"]
-    rate = counts["pass"] / decisive if decisive else None
-    _require(_same_json(report["summary"], {"total": len(rows), **counts, "pass_rate": rate}))
-    minimized = [i for i, row in enumerate(rows) if "minimized" in row]
-    if args.coverage:
-        coverage = report["coverage"]
-        _require(_same_json(coverage["generated_mutations"], len(rows)))
-        operators = coverage["operators"]
-        _require(type(operators) is list and len(operators) == coverage["requested_operators"])
-        for outcome, total in counts.items():
-            _require(sum(op[outcome] for op in operators) == total)
-    if args.stats:
-        _validate_stats(report["stats"], rows, minimized, args)
-    if args.manifest:
-        manifest = report["manifest"]
-        status, outcome, reason = _completion(report["summary"])
-        execution = manifest["execution"]
-        _require(_same_json(execution["exit_code"], int(status)))
-        _require(execution["outcome"] == outcome and execution["stop_reason"] == reason)
-        _require(_same_json(manifest["configuration"], _settings(args, index)))
-        _require(_same_json(manifest["schema_version"], 1))
-        _require(manifest["mutagenx_version"] == __version__)
-        _require(manifest["detector"]["callable"] == args.detector.rpartition(":")[2])
-        _require(_same_json([r["result_index"] for r in execution["reductions"]], minimized))
+    _require(type(observations) is list and type(result) is dict)
+    if result == {"error": "load_failure"}:
+        _require(not observations)
+    elif result == {"error": "internal_failure"}:
+        for entry in observations:
+            _execution(entry)
+    else:
+        _require(set(result) in ({"report"}, {"error", "used"}))
+        _require(_same_json(result, _expected(request, observations)))
     return result
 
 
@@ -160,15 +140,18 @@ def _cleanup(process: subprocess.Popen) -> None:
         process.wait()
 
 
-def _one(directory: Path, index: int, argv: list[str], args: argparse.Namespace,
+def _one(directory: Path, index: int, argv: list[str], request: _Request,
          cancelled: threading.Event) -> dict:
+    args = request.args
+    (directory / "trace").write_bytes(request.raw)
+    (directory / "source").write_bytes(request.source)
     env = os.environ.copy()
     root = str(Path(__file__).resolve().parents[1])
     env["PYTHONPATH"] = os.pathsep.join(filter(None, (root, env.get("PYTHONPATH"))))
     command = [sys.executable, "-P", "-m", "mutagenx._worker", str(directory), str(index), *argv]
     deadline = None if args.timeout is None else monotonic() + args.timeout
-    if args.timeout == 0:
-        return {"error": "timeout"}
+    if cancelled.is_set():
+        return {"error": "worker_failure"}
     process = subprocess.Popen(
         command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         env=env, start_new_session=os.name == "posix",
@@ -192,7 +175,7 @@ def _one(directory: Path, index: int, argv: list[str], args: argparse.Namespace,
     finally:
         _cleanup(process)
     try:
-        return _decode((directory / "response").read_bytes(), index, args)
+        return _decode((directory / "response").read_bytes(), index, request)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
         return {"error": "invalid_response"}
 
@@ -205,12 +188,30 @@ def supervise(argv: list[str], count: int, args: argparse.Namespace,
     def run(index: int) -> dict:
         if cancelled.is_set():
             return {"error": "worker_failure"}
+        if args.timeout == 0:
+            return {"error": "timeout"}
+        captured = data
+        if captured is None:
+            path = Path(args.traces[index])
+            try:
+                if path.is_file():
+                    captured = cli._read_trace(str(path))
+            except (OSError, ValueError):
+                return {"error": "invalid_trace"}
+            if captured is None:
+                return {"error": "invalid_trace"}
         try:
+            source = Path(args.detector.rpartition(":")[0])
+            if source.suffix != ".py" or not source.is_file():
+                return {"error": "load_failure"}
+            snapshot = source.read_bytes()
+        except (OSError, ValueError):
+            return {"error": "load_failure"}
+        try:
+            options = argparse.Namespace(**vars(args), index=index)
+            request = _Request(options, *captured, snapshot)
             with TemporaryDirectory() as temp:
-                directory = Path(temp).absolute()
-                if data is not None:
-                    (directory / "trace").write_bytes(data[1])
-                return _one(directory, index, argv, args, cancelled)
+                return _one(Path(temp).absolute(), index, argv, request, cancelled)
         except Exception:
             return {"error": "worker_failure"}
 

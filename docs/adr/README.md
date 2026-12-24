@@ -23,12 +23,13 @@ These records describe MutagenX design decisions and their implementation status
 | [0017](0017-dependency-aware-ddmin.md) | Dependency-aware delta debugging | Optional group deletions under the existing witness contract |
 | [0018](0018-isolated-detector-execution.md) | Isolated detector execution | Process lifetime, JSON responses and cleanup |
 | [0019](0019-execution-budgets-and-batches.md) | Execution budgets and ordered batches | Per-trace limits and failure semantics |
+| [0020](0020-worker-protocol-integrity.md) | Worker protocol integrity | Input snapshots, case completeness and reconstruction from observations |
 
 ## Provenance
 
 Records 0001–0005 are retrospective. The initial repository commit `0284619` contains the implementation, [design notes](../../DESIGN.md) and [audit](../../AUDIT.md). The [project overview](../../README.md) also describes the implemented design. These sources establish behavior and some intent. They do not establish a historical comparison of alternatives or a formal approval process.
 
-The alternatives and rationale in those five records are retrospective analysis. Records 0006–0019 document decisions at implementation time, from Phase 2A through isolated batch execution.
+The alternatives and rationale in those five records are retrospective analysis. Records 0006–0020 document decisions at implementation time, from Phase 2A through worker response validation.
 
 ## Adding a record
 

@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from enum import IntEnum
 from hashlib import sha256
@@ -18,9 +19,9 @@ from . import (
     DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
     Trace, __version__, minimize, minimize_with_stats, summarize, verify, verify_with_coverage,
 )
-from .engine import Detector
-from .limits import Budget, LimitReached, active
-from .minimize import DEFAULT_MAX_CHECKS
+from .engine import Detector, Result
+from .limits import Budget, LimitReached, Observation, active
+from .minimize import DEFAULT_MAX_CHECKS, ReductionStats
 
 
 class ExitCode(IntEnum):
@@ -47,7 +48,9 @@ def load_detector(spec: str) -> Detector:
     return _load_detector_snapshot(spec)[0]
 
 
-def _load_detector_snapshot(spec: str) -> tuple[Detector, bytes]:
+def _load_detector_snapshot(
+    spec: str, snapshot: bytes | None = None,
+) -> tuple[Detector, bytes]:
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
         raise ValueError("use path/to/detector.py:function")
@@ -59,7 +62,8 @@ def _load_detector_snapshot(spec: str) -> tuple[Detector, bytes]:
         raise ValueError("cannot load detector")
     module = importlib.util.module_from_spec(module_spec)
     # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
-    snapshot = source.read_bytes()
+    if snapshot is None:
+        snapshot = source.read_bytes()
     code = compile(snapshot, module.__file__, "exec", dont_inherit=True)
     # Dataclasses can consult sys.modules while resolving postponed annotations.
     missing = object()
@@ -78,13 +82,13 @@ def _load_detector_snapshot(spec: str) -> tuple[Detector, bytes]:
             sys.modules[module_spec.name] = previous
 
 
-def _settings(args: argparse.Namespace, index: int | None = None) -> dict:
+def _settings(args: argparse.Namespace) -> dict:
     settings = {name: getattr(args, name) for name in
                 ("max_calls", "max_cases", "max_deletions") if getattr(args, name) is not None}
     if args.isolate:
         settings.update(isolate=True, timeout=args.timeout)
     if args.command == "batch":
-        settings.update(jobs=args.jobs, batch_index=index if index is not None else args.index)
+        settings.update(jobs=args.jobs, batch_index=args.index)
     if args.strategy == "ddmin":
         settings["strategy"] = args.strategy
     settings.update(minimize=args.minimize, max_checks=args.max_checks,
@@ -142,22 +146,52 @@ def _write_report(path: Path, report: dict, inputs: tuple[Path, ...]) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def _evaluate_run(
-    args: argparse.Namespace, trace: Trace, detector: Detector, manifest: dict | None
-) -> dict:
-    """Construct a complete report before publication."""
+def _operators(args: argparse.Namespace) -> list[Operator]:
     ops: list[Operator] = [ErrorWording(), RenameIDs()]
     if args.directional_any_error:
         ops = [DirectionalResolveSingleError()]
     elif args.any_error_contract:
         ops.append(ResolveSingleError())
-    if manifest is not None:
-        manifest["operators"] = [op.name for op in ops]
+    return ops
+
+
+def _binding(args: argparse.Namespace, raw: bytes, source: bytes) -> dict:
+    """Identify private protocol inputs even when public manifests are omitted."""
+    return {
+        "trace": sha256(raw).hexdigest(), "source": sha256(source).hexdigest(),
+        "callable": args.detector.rpartition(":")[2],
+        "operators": [op.name for op in _operators(args)],
+        "settings": _settings(args),
+    }
+
+
+def _evaluate_run(
+    args: argparse.Namespace, trace: Trace, detector: Detector, manifest: dict | None
+) -> dict:
+    """Construct a complete report before publication."""
+    ops = _operators(args)
     coverage = None
     if args.coverage:
         results, coverage = verify_with_coverage(detector, trace, ops)
     else:
         results = verify(detector, trace, ops)
+
+    def reduce(result: Result, op: Operator) -> tuple[Result, ReductionStats | None]:
+        options = {"max_checks": args.max_checks, "strategy": args.strategy}
+        if args.stats or manifest is not None:
+            return minimize_with_stats(detector, result, op, **options)
+        return minimize(detector, result, op, **options), None
+
+    return _assemble_report(args, ops, results, coverage, manifest, reduce)
+
+
+def _assemble_report(
+    args: argparse.Namespace, ops: list[Operator], results: list[Result],
+    coverage: dict | None, manifest: dict | None,
+    reduce: Callable[[Result, Operator], tuple[Result, ReductionStats | None]],
+) -> dict:
+    if manifest is not None:
+        manifest["operators"] = [op.name for op in ops]
     summary = summarize(results)
     header = {"summary": summary}
     if coverage is not None:
@@ -168,12 +202,9 @@ def _evaluate_run(
         row = result.to_dict(diagnostics=args.diagnostics)
         if args.minimize and result.outcome == "violation":
             op = next(op for op in ops if op.name == result.mutation.operator)
-            options = {"max_checks": args.max_checks, "strategy": args.strategy}
-            if args.stats or manifest is not None:
-                reduced, work = minimize_with_stats(detector, result, op, **options)
+            reduced, work = reduce(result, op)
+            if work is not None:
                 searches.append({"result_index": index, **asdict(work)})
-            else:
-                reduced = minimize(detector, result, op, **options)
             row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
         rows.append(row)
     status, outcome, reason = _completion(summary)
@@ -292,18 +323,26 @@ def _read_trace(path: str) -> tuple[Trace, bytes] | None:
         return None
 
 
-def _run_trace(args: argparse.Namespace, data: tuple[Trace, bytes] | None) -> dict:
+def _limits(args: argparse.Namespace) -> dict[str, int | None]:
+    return {key: getattr(args, "max_" + key) for key in ("calls", "cases", "deletions")}
+
+
+def _run_trace(
+    args: argparse.Namespace, data: tuple[Trace, bytes] | None, *,
+    snapshot: bytes | None = None, observations: list[Observation] | None = None,
+) -> dict:
     """Return either a complete report or a fixed failure record."""
     if data is None:
         return {"error": "invalid_trace"}
     trace, raw = data
     try:
-        detector, source = _load_detector_snapshot(args.detector)
+        detector, source = _load_detector_snapshot(args.detector, snapshot)
     except Exception:
         return {"error": "load_failure"}
 
-    limits = {key: getattr(args, "max_" + key) for key in ("calls", "cases", "deletions")}
-    budget = Budget(limits) if any(n is not None for n in limits.values()) else None
+    limits = _limits(args)
+    track = observations is not None or any(n is not None for n in limits.values())
+    budget = Budget(limits, observations) if track else None
     token = active.set(budget)
     try:
         manifest = _manifest(args, trace, raw, source) if args.manifest else None

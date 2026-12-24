@@ -1,6 +1,6 @@
 # 0018. Isolated detector execution
 
-**Status** Accepted for Phase 8
+**Status** Accepted for Phase 8. [ADR 0020](0020-worker-protocol-integrity.md) supersedes input handling and protocol version 1.
 
 ## Context
 
