@@ -120,3 +120,18 @@ On macOS arm64 with CPython 3.13.14, a local comparison against `93bb4ab` used t
 | Manifest with local helper | 0.105 / 4.793 | 56.5 / 398.5 |
 
 The [worker validation harness](evaluation.md#worker-validation-cost) with 32 pairs and reduction measured 59.635 / 63.531 ms and 7624 / 7630 KiB for protocol v2 / v3. Both runs recorded 66 verification and 248 reduction calls. These are local samples. Metadata discovery varies with installed distributions, small timing differences can reflect noise and allocation peaks exclude native and child-process memory.
+
+The [Phase 9B regressions](../tests/test_provenance_transparency.py) compare complete reports after removing only the opt-in manifest and variant fields. They exercise live builtin additions, replacements and deletions, gettext installation, import failures, nested and cached imports, existing tracing tools and observation in a second thread. Normal, isolated and two-worker batch runs cover greedy and ddmin. On `76d6963`, the gettext case changed from one pass and one violation to two unresolved originals. Injecting a frozen builtins dictionary into a disposable copy failed all six gettext cases and both existing-builtin checks.
+
+Repeating the 51-sample measurement above against `76d6963` on CPython 3.13.14 gave these local results. The cached case adds `import json` at module scope. The runtime case adds `import math` inside the detector. The branch case guards that import with `if not trace.events` and follows it with a 1,000-iteration empty loop per call.
+
+| Configuration | Median ms before / after | Peak KiB before / after |
+| --- | ---: | ---: |
+| No manifest | 0.103 / 0.104 | 56.4 / 57.7 |
+| Manifest without imports | 0.112 / 0.118 | 60.0 / 58.0 |
+| Cached import | 0.116 / 0.170 | 60.1 / 58.1 |
+| Local helper | 4.955 / 4.972 | 398.5 / 397.8 |
+| Runtime import | 0.121 / 0.222 | 60.3 / 58.2 |
+| Untaken branch and loop | 0.161 / 0.422 | 69.8 / 67.8 |
+
+These samples exclude startup and publication. Pending import sites can keep tracing active across calls. The [observation policy](reproducibility.md#dependency-provenance) describes the trade-off.
