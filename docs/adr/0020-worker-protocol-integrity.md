@@ -1,6 +1,6 @@
 # 0020. Worker protocol integrity
 
-**Status** Accepted for Phase 8B. Supersedes the message format and input handling in [ADR 0018](0018-isolated-detector-execution.md).
+**Status** Accepted for Phase 8B. [ADR 0022](0022-dependency-provenance.md) updates the protocol to version 3. Supersedes the message format and input handling in [ADR 0018](0018-isolated-detector-execution.md).
 
 ## Context
 

@@ -202,3 +202,40 @@ def test_one_invalid_batch_item_does_not_publish(tmp_path, capsys, monkeypatch):
     first, second = json.loads(capsys.readouterr().out)["runs"]
     assert first["exit_code"] == 0
     assert second == {"index": 1, "exit_code": 5, "error": "invalid_response"}
+
+
+@pytest.mark.parametrize("change", [
+    'row["variant"] = "other"',
+    'row["minimized"]["variant"] = "other"',
+    'report["manifest"]["operator_variants"].reverse()',
+    'del report["manifest"]["dependencies"]',
+    'report["manifest"]["dependencies"]["schema_version"] = True',
+    'report["manifest"]["dependencies"]["observed_imports"].pop()',
+    'report["manifest"]["dependencies"]["installed_versions"]["phase9-absent"] = "9.9"',
+    'report["manifest"]["dependencies"]["distribution_candidates"]["sys"] = []',
+    'report["manifest"]["dependencies"]["declared_distributions"].clear()',
+    'report["manifest"]["dependencies"]["stdlib_names"].clear()',
+    'packet["imports"] = None',
+    'packet["imports"].pop()',
+    'packet["imports"].reverse()',
+    'packet["imports"].append(packet["imports"][0])',
+    'packet["imports"][0]["module"] = "/private/path"',
+    'packet["imports"][0]["origin"] = "unknown-loader"',
+    'packet["imports"][0]["source_sha256"] = "0" * 64',
+    'packet["imports"][0]["path"] = "sensitive"',
+])
+def test_variant_and_dependency_faults(tmp_path, change):
+    _fault(tmp_path, "--manifest --dependency phase9-absent --minimize", change)
+
+
+@pytest.mark.parametrize("change", [
+    'packet["imports"][0]["module"] = "../invalid"',
+    'packet["imports"][0]["origin"] = "other"',
+    'packet["imports"][0]["source_sha256"] = True',
+    'packet["imports"].reverse()',
+    'packet["imports"].append(packet["imports"][-1])',
+    'packet["imports"][0]["path"] = "sensitive"',
+])
+def test_malformed_even_when_import_records_agree(tmp_path, change):
+    _fault(tmp_path, "--manifest", change + '; report["manifest"]["dependencies"]'
+           '["observed_imports"] = packet["imports"]')

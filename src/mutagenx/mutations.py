@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import re
 from typing import Iterable, Iterator, Literal, Protocol
 
 from .contracts import Relation as Relation, evaluate_relation, validate_relation
@@ -44,6 +45,7 @@ class Mutation:
     trace: Trace
     assumption: str
     evidence: ToolErrorEvidence | None = None
+    variant: str | None = None
 
     def __post_init__(self) -> None:
         validate_mutation(self)
@@ -57,6 +59,12 @@ def validate_mutation(mutation: Mutation) -> None:
     require_text(mutation.target, "target")
     require_text(mutation.assumption, "assumption")
     require_trace(mutation.trace, "mutant trace")
+    variant = mutation.variant
+    if variant is not None and (
+        type(variant) is not str or len(variant) > 128
+        or not re.fullmatch(r"[A-Za-z0-9]+(?:[._:-][A-Za-z0-9]+)*", variant)
+    ):
+        raise MutationContractError("invalid mutation variant")
     if type(mutation.relation) is not str:
         raise MutationContractError("unsupported relation: expected a string")
     try:
@@ -79,15 +87,38 @@ class Operator(Protocol):
 
 
 def generate_cases(operator: Operator, trace: Trace) -> Iterator[Mutation]:
-    """Check the generator interface without consuming the iterator in advance."""
+    """Return a single iterator after checking the generation contract."""
+    return request_cases(operator, trace)[0]
+
+
+def request_cases(operator: Operator, trace: Trace) -> tuple[Iterator[Mutation], str | None]:
+    """Check an optional reason against the actual generator before any detector call."""
+    reason = None
+    hook = getattr(operator, "non_applicability_reason", None)
+    if hook is not None:
+        if not callable(hook):
+            raise MutationContractError("non_applicability_reason must be callable")
+        reason = hook(trace)
+        if reason is not None and (
+            type(reason) is not str or len(reason) > 64
+            or not re.fullmatch(r"[a-z][a-z0-9]*(?:_[a-z0-9]+)*", reason)
+        ):
+            raise MutationContractError("invalid non-applicability reason")
     generate = getattr(operator, "generate", None)
     if not callable(generate):
         raise MutationContractError("operator must define a callable generate method")
     generated = generate(trace)
     try:
-        return iter(generated)
+        cases = iter(generated)
     except TypeError as exc:
         raise MutationContractError("generate must return an iterable of mutations") from exc
+    if reason is not None:
+        try:
+            next(cases)
+        except StopIteration:
+            return iter(()), reason
+        raise MutationContractError("non-applicability reason contradicts generated mutation")
+    return cases, None
 
 
 def _reserve_case() -> None:
@@ -98,6 +129,7 @@ def _reserve_case() -> None:
 class ErrorWording:
     """Only transform an enumerated, equivalent error message."""
     name = "error-wording"
+    variant = "file-not-found-exception.v1"
 
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         for e in trace.events:
@@ -105,12 +137,14 @@ class ErrorWording:
                 _reserve_case()
                 yield Mutation(self.name, e.id, "same",
                                trace.replace_event(e.id, text="FileNotFoundException"),
-                               "Detector concerns tool failure, not the exact error string.")
+                               "Detector concerns tool failure, not the exact error string.",
+                               variant=self.variant)
 
 
 class RenameIDs:
     """Change opaque event identifiers consistently, preserving graph edges."""
     name = "rename-ids"
+    variant = "fresh-prefix.v1"
 
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         if not trace.events:
@@ -126,7 +160,8 @@ class RenameIDs:
                                       call_id=mapping[e.call_id] if e.call_id else None)
                              for e in trace.events))
         yield Mutation(self.name, "*", "same", mutant,
-                       "Event IDs are opaque and not embedded as semantic references in text.")
+                       "Event IDs are opaque and not embedded as semantic references in text.",
+                       variant=self.variant)
 
 
 def _resolution_target(trace: Trace) -> Event | NonApplicabilityReason:
@@ -144,6 +179,7 @@ def _resolution_target(trace: Trace) -> Event | NonApplicabilityReason:
 class ResolveSingleError:
     """Synthetic sensitivity test for an 'any tool error' detector only."""
     name = "resolve-single-error"
+    variant = "any-error.file-retrieved.v1"
 
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         e = _resolution_target(trace)
@@ -152,13 +188,15 @@ class ResolveSingleError:
         _reserve_case()
         yield Mutation(self.name, e.id, "flip",
                        trace.replace_event(e.id, status="ok", text="File contents retrieved"),
-                       "Detector means any recorded tool error; exactly one error becomes success. Synthetic, not replayed.")
+                       "Detector means any recorded tool error; exactly one error becomes success. Synthetic, not replayed.",
+                       variant=self.variant)
 
 
 class DirectionalResolveSingleError:
     """Require a recorded error before the synthetic edit and none afterward."""
 
     name = "directional-resolve-single-error"
+    variant = ResolveSingleError.variant
 
     def generate(self, trace: Trace) -> Iterable[Mutation]:
         for case in ResolveSingleError().generate(trace):
@@ -166,6 +204,7 @@ class DirectionalResolveSingleError:
                 case,
                 operator=self.name,
                 relation="positive_to_negative",
+                variant=self.variant,
                 evidence=tool_error_evidence(trace, case.trace),
             )
 

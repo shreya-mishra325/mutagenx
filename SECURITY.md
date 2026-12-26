@@ -20,7 +20,7 @@ The CLI omits exception messages and tracebacks from handled trace, loading, int
 
 Reports can contain full original and transformed traces and reduced pairs. With `--diagnostics` and no `--report`, the full report goes to stdout. Inspect and redact output before sharing.
 
-The [manifest](docs/reproducibility.md) omits paths, environment variables and raw file contents. Its hashes can link identical inputs across reports. Treat fingerprints and callable names as potentially sensitive. Never execute a detector solely because a fingerprint matches.
+The [manifest](docs/reproducibility.md) omits paths, environment variables and raw file contents. Its hashes can link identical inputs across reports. Direct import names, distribution names and versions can identify private projects. Treat those fields, fingerprints and callable names as potentially sensitive. Only supply bare distribution names to `--dependency`. Source samples are hashes of files on disk and cannot authenticate imported code. See [dependency provenance](docs/reproducibility.md#dependency-provenance). Never execute a detector solely because a fingerprint matches.
 
 Use a fresh path in a private, trusted directory. Before detector loading and again before replacement, the CLI checks for aliases of the trace and detector source, including symlinks and hard links. These checks prevent accidental overwrites. Another process can change paths between a check and replacement. The checks cannot constrain detector code or protect other files such as imported dependencies.
 
