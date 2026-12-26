@@ -6,7 +6,43 @@ A contract states when a transformation applies and what relation the detector s
 
 An `Operator` has a string `name` and a `generate(trace: Trace) -> Iterable[Mutation]` method. Each frozen `Mutation` carries the operator name, a target string, a [relation](verification.md#permitted-verdict-pairs), a transformed `trace` and an `assumption` string. The original is supplied separately to [verification](verification.md).
 
-Yield a finite, deterministic sequence and keep targets stable when unrelated events disappear. Yield nothing for an inapplicable input. Duplicate cases and repeated requests remain separate. An empty custom generator receives the [coverage reason](verification.md#operator-coverage) `no_mutations`.
+Yield a finite, deterministic sequence and keep targets stable when unrelated events disappear. Yield nothing for an inapplicable input. Duplicate cases and repeated requests remain separate. Without a specific explanation, an empty custom generator receives the [coverage reason](verification.md#operator-coverage) `no_mutations`.
+
+### Optional custom reasons
+
+Implement `non_applicability_reason(trace: Trace) -> str | None` alongside `generate`. Return a machine-readable code when an input precondition fails. Use a plain ASCII string of up to 64 characters matching `[a-z][a-z0-9]*(?:_[a-z0-9]+)*`. Return `None` to leave the reason unspecified.
+
+The engine calls the hook once before generation on each request, including during reduction. Keep it pure and avoid calling the generator. A declared reason requires an empty iterator. Even one yield contradicts it and raises `MutationContractError` before that request reaches the detector. An exception from the hook or generator aborts the operation.
+
+### Variant identity
+
+The optional final field `Mutation.variant` is a case-sensitive, plain ASCII string of at most 128 characters matching `[A-Za-z0-9]+(?:[._:-][A-Za-z0-9]+)*`. Choose a stable label for the edit revision, predicate and fixed parameters within an operator. Change it when those semantics change. Never use position, object identity, a process hash or the reduced trace as the label.
+
+```python
+from mutagenx import Mutation
+
+class ReplaceGreeting:
+    name = "greeting"
+
+    def non_applicability_reason(self, trace):
+        return None if any(e.text == "Hello" for e in trace.events) else "no_greeting"
+
+    def generate(self, trace):
+        for event in trace.events:
+            if event.text == "Hello":
+                for variant, text in (("informal.v1", "Hi"), ("formal.v1", "Greetings")):
+                    yield Mutation(self.name, event.id, "same",
+                                   trace.replace_event(event.id, text=text),
+                                   "Greeting style is irrelevant.", variant=variant)
+```
+
+| Built-in | Variant | Fixed rule |
+| --- | --- | --- |
+| Wording | `file-not-found-exception.v1` | Exact substitution below |
+| ID renaming | `fresh-prefix.v1` | Recompute a disjoint prefix for each seed |
+| Both resolution operators | `any-error.file-retrieved.v1` | Same status and text replacement, distinct operators and relations |
+
+The [reducer](minimization.md#search-algorithm) compares the declared variant literally, including `None`. Omission retains legacy matching between unlabelled cases. Reusing a label for different edits forfeits the guarantee. A label cannot establish semantic equivalence. Use `result.to_dict(include_variant=True)` to include the field in Python reports. See [ADR 0021](adr/0021-custom-applicability-and-variant-identity.md).
 
 ## Runtime validation
 

@@ -149,7 +149,8 @@ def _reduce(
                 validate_pair(candidate, mutation)
                 if (mutation.operator != name
                         or mutation.target != result.mutation.target
-                        or mutation.relation != result.mutation.relation):
+                        or mutation.relation != result.mutation.relation
+                        or mutation.variant != result.mutation.variant):
                     continue
                 checked = assess(candidate, mutation)
                 evaluated += 1

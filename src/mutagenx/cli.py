@@ -19,6 +19,7 @@ from . import (
     DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
     Trace, __version__, minimize, minimize_with_stats, summarize, verify, verify_with_coverage,
 )
+from . import provenance
 from .engine import Detector, Result
 from .limits import Budget, LimitReached, Observation, active
 from .minimize import DEFAULT_MAX_CHECKS, ReductionStats
@@ -49,7 +50,7 @@ def load_detector(spec: str) -> Detector:
 
 
 def _load_detector_snapshot(
-    spec: str, snapshot: bytes | None = None,
+    spec: str, snapshot: bytes | None = None, imports: provenance.Imports | None = None,
 ) -> tuple[Detector, bytes]:
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
@@ -61,6 +62,8 @@ def _load_detector_snapshot(
     if module_spec is None or module_spec.loader is None:
         raise ValueError("cannot load detector")
     module = importlib.util.module_from_spec(module_spec)
+    if imports is not None:
+        provenance.observe_imports(module, imports)
     # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
     if snapshot is None:
         snapshot = source.read_bytes()
@@ -85,6 +88,8 @@ def _load_detector_snapshot(
 def _settings(args: argparse.Namespace) -> dict:
     settings = {name: getattr(args, name) for name in
                 ("max_calls", "max_cases", "max_deletions") if getattr(args, name) is not None}
+    if args.dependency:
+        settings.update(declared_distributions=args.dependency)
     if args.isolate:
         settings.update(isolate=True, timeout=args.timeout)
     if args.command == "batch":
@@ -192,6 +197,7 @@ def _assemble_report(
 ) -> dict:
     if manifest is not None:
         manifest["operators"] = [op.name for op in ops]
+        manifest["operator_variants"] = [getattr(op, "variant", None) for op in ops]
     summary = summarize(results)
     header = {"summary": summary}
     if coverage is not None:
@@ -199,13 +205,15 @@ def _assemble_report(
     rows = []
     searches = []
     for index, result in enumerate(results):
-        row = result.to_dict(diagnostics=args.diagnostics)
+        row = result.to_dict(diagnostics=args.diagnostics, include_variant=args.manifest)
         if args.minimize and result.outcome == "violation":
             op = next(op for op in ops if op.name == result.mutation.operator)
             reduced, work = reduce(result, op)
             if work is not None:
                 searches.append({"result_index": index, **asdict(work)})
-            row["minimized"] = reduced.to_dict(diagnostics=args.diagnostics)
+            row["minimized"] = reduced.to_dict(
+                diagnostics=args.diagnostics, include_variant=args.manifest
+            )
         rows.append(row)
     status, outcome, reason = _completion(summary)
     if manifest is not None:
@@ -268,7 +276,8 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     # Preserve the previously unambiguous abbreviations of --max-checks.
     run.add_argument("--ma", "--max", "--max-", "--max-c", type=_budget,
                      dest="max_checks", help=argparse.SUPPRESS)
-    run.add_argument("--detector", type=_detector_spec, required=True,
+    # Retain the former abbreviation now shared with --dependency.
+    run.add_argument("--detector", "--de", type=_detector_spec, required=True,
                      help="trusted file.py:function; executes Python code")
     run.add_argument("--report", type=Path, help="JSON output distinct from all input files")
     run.add_argument("--coverage", action="store_true",
@@ -282,6 +291,8 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     run.add_argument("--max-checks", type=_budget, metavar="N",
                      help=f"deletions per violation with --minimize (default {DEFAULT_MAX_CHECKS})")
     run.add_argument("--manifest", action="store_true", help="include input hashes and run metadata")
+    run.add_argument("--dependency", action="append", default=[], metavar="NAME",
+                     help="record a distribution name with --manifest (repeatable)")
     run.add_argument("--stats", action="store_true", help="include detector calls and reduction work")
     # These unambiguous prefixes of --stats predate --strategy.
     run.add_argument("--s", "--st", dest="stats", action="store_true", help=argparse.SUPPRESS)
@@ -299,6 +310,12 @@ def _parse(argv: list[str]) -> argparse.Namespace:
     batch.set_defaults(isolate=True)
     args = parser.parse_args(argv)
     if args.command != "check":
+        if args.dependency and not args.manifest:
+            parser.error("--dependency requires --manifest")
+        try:
+            args.dependency = sorted({provenance.distribution_name(d) for d in args.dependency})
+        except ValueError:
+            parser.error("--dependency requires a bare distribution name")
         if args.command == "batch" and args.jobs < 1:
             parser.error("--jobs requires a positive integer")
         if args.timeout is not None and not args.isolate:
@@ -330,13 +347,16 @@ def _limits(args: argparse.Namespace) -> dict[str, int | None]:
 def _run_trace(
     args: argparse.Namespace, data: tuple[Trace, bytes] | None, *,
     snapshot: bytes | None = None, observations: list[Observation] | None = None,
+    imports: provenance.Imports | None = None,
 ) -> dict:
     """Return either a complete report or a fixed failure record."""
     if data is None:
         return {"error": "invalid_trace"}
     trace, raw = data
+    if args.manifest and imports is None:
+        imports = {}
     try:
-        detector, source = _load_detector_snapshot(args.detector, snapshot)
+        detector, source = _load_detector_snapshot(args.detector, snapshot, imports)
     except Exception:
         return {"error": "load_failure"}
 
@@ -346,7 +366,12 @@ def _run_trace(
     token = active.set(budget)
     try:
         manifest = _manifest(args, trace, raw, source) if args.manifest else None
-        return {"report": _evaluate_run(args, trace, detector, manifest)}
+        report = _evaluate_run(args, trace, detector, manifest)
+        if manifest is not None and imports is not None:
+            manifest["dependencies"] = provenance.dependencies(
+                provenance.records(imports), args.dependency
+            )
+        return {"report": report}
     except LimitReached as exc:
         if budget is None:
             raise

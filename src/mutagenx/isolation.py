@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import threading
 from time import monotonic
 
-from . import cli
+from . import cli, provenance
 from .engine import DetectorExecution, Result, _collect_coverage, _observed_result
 from .limits import Budget, LimitReached, active
 from .minimize import ReductionStats, _reduce
@@ -65,7 +65,7 @@ def _execution(entry: object) -> DetectorExecution:
     raise ValueError("invalid execution record")
 
 
-def _expected(request: _Request, observations: list) -> dict:
+def _expected(request: _Request, observations: list, imports: list[dict]) -> dict:
     """Reconstruct deterministic work using only parent inputs and execution data."""
     args, trace = request.args, request.trace
     budget = Budget(cli._limits(args))
@@ -90,11 +90,14 @@ def _expected(request: _Request, observations: list) -> dict:
 
     token = active.set(budget)
     try:
-        batches = ((op, op.name, [assess(trace, m) for m in op.generate(trace)]) for op in ops)
+        batches = ((op, op.name, [assess(trace, m) for m in op.generate(trace)], None)
+                   for op in ops)
         results, coverage = _collect_coverage(trace, batches)
         manifest = cli._manifest(args, trace, request.raw, request.source) if args.manifest else None
         report = cli._assemble_report(args, ops, results, coverage if args.coverage else None,
                                       manifest, reduce)
+        if manifest is not None:
+            manifest["dependencies"] = provenance.dependencies(imports, args.dependency)
         expected = {"report": report}
     except LimitReached as exc:
         expected = {"error": "max_" + str(exc), "used": budget.used}
@@ -108,15 +111,18 @@ def _decode(payload: bytes, index: int, request: _Request) -> dict:
     packet = json.loads(payload.decode("ascii"), object_pairs_hook=_unique_object,
                         parse_constant=_reject_constant)
     _require(type(packet) is dict and set(packet) == {
-        "version", "index", "inputs", "observations", "result"
+        "version", "index", "inputs", "observations", "imports", "result"
     })
-    _require(type(packet["version"]) is int and packet["version"] == 2)
+    _require(type(packet["version"]) is int and packet["version"] == 3)
     _require(type(packet["index"]) is int and packet["index"] == index)
     binding = cli._binding(request.args, request.raw, request.source)
     _require(_same_json(packet["inputs"], binding))
     observations = packet["observations"]
     result = packet["result"]
     _require(type(observations) is list and type(result) is dict)
+    imports = packet["imports"]
+    provenance.validate_records(imports)
+    _require(not imports or (request.args.manifest and "report" in result))
     if result == {"error": "load_failure"}:
         _require(not observations)
     elif result == {"error": "internal_failure"}:
@@ -124,7 +130,7 @@ def _decode(payload: bytes, index: int, request: _Request) -> dict:
             _execution(entry)
     else:
         _require(set(result) in ({"report"}, {"error", "used"}))
-        _require(_same_json(result, _expected(request, observations)))
+        _require(_same_json(result, _expected(request, observations, imports)))
     return result
 
 

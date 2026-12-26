@@ -13,7 +13,7 @@ The default `greedy` strategy works as follows.
 1. Start with the supplied result as the current witness.
 2. Visit events of its original trace in reverse order. For each event, [remove it and all recorded descendants](trace-model.md#validation-and-deletion).
 3. Charge one check for the smaller candidate. Regenerate cases on it using the supplied operator. Validate each visited case structurally, including the requirement that it change the candidate trace. A malformed case raises immediately.
-4. Skip any valid case with a different operator name, target or relation before detector execution. Continue through the generator until a matching case produces a violation with the initial ordered pair `(before, after)`. Accept that case and restart the reverse scan. If none qualify, continue to the next deletion.
+4. Skip any valid case with a different operator name, target, relation or variant before detector execution. Continue through the generator until a matching case produces a violation with the initial ordered pair `(before, after)`. Accept that case and restart the reverse scan. If none qualify, continue to the next deletion.
 5. Return the current witness after a full unsuccessful scan or when the budget runs out.
 
 Matching the ordered pair prevents a change from `(True, False)` to `(False, True)` from being mistaken for the same invariance failure. The reducer never edits just the mutant.
@@ -78,7 +78,7 @@ Each acceptance strictly shortens the original. For deterministic, terminating d
 
 For an [evidence-backed violation](verification.md#recorded-tool-error-evidence), the reducer validates the initial pair and requires the same operator during search. Each candidate must supply fresh evidence for its reduced original and regenerated mutant. The evaluator checks the same predicate, source, assumptions, edit and direction before calling the detector. Stale, missing or inconsistent evidence cannot justify a reduction.
 
-Matching operator, target, relation and ordered verdicts preserves the witness under this rule. It cannot establish exact transformation-variant identity. A custom generator may change its edit or assumption under the same name. Even the built-in rename prefix can change when a conflicting ID disappears.
+Both strategies preserve the [declared variant](mutation-contracts.md#variant-identity) and ordered verdicts. A mismatched variant counts as generated and costs no detector calls. A missing identifier matches only another missing identifier. Legacy generators can therefore switch edits. Even an explicit identifier relies on truthful, stable declarations. The rename rule permits a new prefix when a conflicting ID disappears.
 
 For n starting events, greedy scan lengths sum to at most n(n + 1)/2. For `ddmin`, doubling the partition count gives O(n) attempts per scan and O(n²) attempts overall. Both stop at `max_checks`. The per-scan cache uses one byte per original event per distinct candidate, at most O(n × min(n, max_checks)) bytes plus set overhead. Each candidate requires O(n + m) time for deletion plus regeneration, structural checks and evaluation. Comparing the two traces of each visited case can inspect all events and dependencies. A built-in has at most one matching case per candidate, though wording generation may rebuild other errors first.
 

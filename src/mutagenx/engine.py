@@ -8,7 +8,7 @@ from .limits import active
 from .contracts import evaluate_relation
 from .trace import Trace
 from .mutations import (
-    Mutation, MutationContractError, Operator, evidence_error, generate_cases,
+    Mutation, MutationContractError, Operator, evidence_error, request_cases,
     non_applicability_reason, require_text, require_trace, validate_pair,
 )
 
@@ -75,13 +75,15 @@ class Result:
         return sum(execution.status != "prevented"
                    for execution in (self.original_execution, self.mutant_execution))
 
-    def to_dict(self, *, diagnostics: bool = False) -> dict:
+    def to_dict(self, *, diagnostics: bool = False, include_variant: bool = False) -> dict:
         """Serialize the verification result, optionally including each execution."""
         row = {"operator": self.mutation.operator, "target": self.mutation.target,
                "relation": self.mutation.relation, "assumption": self.mutation.assumption,
                "before": self.before, "after": self.after, "outcome": self.outcome,
                "reason": self.reason, "original": self.original.to_dict(),
                "mutant": self.mutation.trace.to_dict()}
+        if include_variant:
+            row["variant"] = self.mutation.variant
         if self.evidence_status is not None:
             row["evidence_status"] = self.evidence_status
         if self.evidence_status == "validated" and self.mutation.evidence is not None:
@@ -154,25 +156,29 @@ def _observed_result(
                   original_execution=original, mutant_execution=mutant)
 
 
+_Batch = tuple[Operator, str, list[Result], str | None]
+
+
 def _batches(
     detector: Detector, trace: Trace, operators: list[Operator]
-) -> Iterator[tuple[Operator, str, list[Result]]]:
+) -> Iterator[_Batch]:
     require_trace(trace, "original trace")
     for operator in operators:
         name = require_text(getattr(operator, "name", None), "operator name")
         batch = []
-        for mutation in generate_cases(operator, trace):
+        cases, reason = request_cases(operator, trace)
+        for mutation in cases:
             if type(mutation) is not Mutation:
                 raise MutationContractError("operator must yield Mutation instances")
             if mutation.operator != name:
                 raise MutationContractError("mutation operator does not match its producer")
             batch.append(evaluate(detector, trace, mutation))
-        yield operator, name, batch
+        yield operator, name, batch, reason
 
 
 def verify(detector: Detector, trace: Trace, operators: list[Operator]) -> list[Result]:
     """Evaluate each valid case in request order, then generation order."""
-    return [result for _, _, batch in _batches(detector, trace, operators) for result in batch]
+    return [result for _, _, batch, _ in _batches(detector, trace, operators) for result in batch]
 
 
 def summarize(results: list[Result]) -> dict:
@@ -190,12 +196,12 @@ def verify_with_coverage(
 
 
 def _collect_coverage(
-    trace: Trace, batches: Iterator[tuple[Operator, str, list[Result]]],
+    trace: Trace, batches: Iterator[_Batch],
 ) -> tuple[list[Result], dict]:
     results: list[Result] = []
     rows = []
     applicable = decisive = 0
-    for operator, name, batch in batches:
+    for operator, name, batch, reason in batches:
         results.extend(batch)
         counts = summarize(batch)
         applicable += bool(batch)
@@ -207,7 +213,7 @@ def _collect_coverage(
             "pass": counts["pass"],
             "violation": counts["violation"],
             "unresolved": counts["unresolved"],
-            "reason": None if batch else non_applicability_reason(operator, trace),
+            "reason": None if batch else reason or non_applicability_reason(operator, trace),
         })
 
     requested = len(rows)

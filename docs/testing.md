@@ -104,3 +104,19 @@ In disposable source copies, each of eight independent faults failed its targete
 Run `python -m pytest -q tests/test_worker_integrity.py`. The [tests](../tests/test_worker_integrity.py) inject faults at worker shutdown after a real run and check that the altered packet was written. The six review controls change a diagnostic verdict, substitute an operator, delete fingerprints, set applicability to 500, replace event content in a reduced witness or drop a violation and revise the summary. All six were accepted before Phase 8B. The last returned success. All six must now exit 5 and leave an earlier report untouched.
 
 Separate disposable copies deliberately ignored one discrepancy at a time. Each corresponding control failed. Further tests remove observations along with cases, exercise legitimate short-circuit and abstention paths, change files before worker launch, check the actual invocation count and allow dynamic renaming after deletion.
+
+## Custom operators, variants and provenance
+
+Run the [custom contract regressions](../tests/test_mutation_identity.py), [permutation property](../tests/properties/test_variants.py), [provenance tests](../tests/test_provenance.py) and [worker checks](../tests/test_worker_integrity.py) with the same installed-wheel procedure. The property varies regeneration order and checks the selected edit text and call count independently of the variant label. The two-message regression reproduces the unlabelled A/B substitution from [ADR 0021](adr/0021-custom-applicability-and-variant-identity.md).
+
+Independent faults in disposable copies removed the variant comparison, allowed contradictory reasons, omitted local source hashes, suppressed installed versions or bypassed import-record validation. Each triggered targeted failures. Removing the comparison failed eight tests across greedy and ddmin, including cases with missing identifiers. Worker tests also corrupt the private observations and the public manifest together, require exit 5 and check preservation of the earlier report.
+
+On macOS arm64 with CPython 3.13.14, a local comparison against `93bb4ab` used the four-event example and brittle detector, with coverage, statistics and greedy minimization. Each in-process measurement timed 51 warm `_run_trace` calls after four warmups, excluding trace parsing and publication. Peak Python allocations came from a separate `tracemalloc` sample. The local import case prepended a direct import of a one-line helper containing `FLAG=True`.
+
+| Configuration | Median ms before / after | Peak KiB before / after |
+| --- | ---: | ---: |
+| No manifest | 0.097 / 0.099 | 56.4 / 56.4 |
+| Manifest without imports | 0.102 / 0.112 | 56.4 / 60.0 |
+| Manifest with local helper | 0.105 / 4.793 | 56.5 / 398.5 |
+
+The [worker validation harness](evaluation.md#worker-validation-cost) with 32 pairs and reduction measured 59.635 / 63.531 ms and 7624 / 7630 KiB for protocol v2 / v3. Both runs recorded 66 verification and 248 reduction calls. These are local samples. Metadata discovery varies with installed distributions, small timing differences can reflect noise and allocation peaks exclude native and child-process memory.

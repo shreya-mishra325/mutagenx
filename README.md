@@ -221,7 +221,7 @@ Subject to the following constraints:
 
 - The reduced trace remains structurally valid.
 - The original mutation remains applicable.
-- The metamorphic relation is preserved.
+- The operator, target, declared variant and metamorphic relation are preserved.
 - The original detector verdict pair and violation are reproduced.
 
 Greedy reduction tries one event at a time in reverse order. With `--minimize --strategy ddmin`, the reducer tries groups of events together. This can remove two context messages even when deleting either one alone changes the verdict pair. Neither strategy guarantees a globally smallest example.
@@ -303,7 +303,8 @@ The [Phase 8 execution options](https://github.com/shreya-mishra325/mutagenx/blo
 | `--minimize` | Reduce violating counterexamples |
 | `--strategy {greedy,ddmin}` | Select the search used with `--minimize` (default `greedy`) |
 | `--max-checks N` | Set the deletion budget per violation with `--minimize` (default 1000) |
-| `--manifest` | Include a versioned execution manifest with input fingerprints, configuration, and termination reasons |
+| `--manifest` | Include input fingerprints, variants, dependency observations, configuration, and termination reasons |
+| `--dependency NAME` | With `--manifest`, request installed metadata for a distribution (repeatable) |
 | `--stats` | Report detector calls separately for verification and minimization, with work statistics for each reduction |
 | `--report` | Export a structured JSON report to a path distinct from both inputs |
 | `--coverage` | Include per-operator applicability, reasons and outcome counts |
@@ -347,7 +348,7 @@ uv run mutagenx run examples/trace.json \
     --report run.json
 ```
 
-The versioned manifest records SHA-256 fingerprints of the raw trace bytes, the canonical trace representation, and the exact detector source bytes compiled. It also records the MutagenX and Python versions, selected callable, ordered operator requests, configuration, verification outcome, and termination reasons.
+The versioned manifest records SHA-256 fingerprints of the raw trace bytes, the canonical trace representation, and the exact detector source bytes compiled. It also records the MutagenX and Python versions, selected callable, ordered operator requests, configuration, verification outcome, and termination reasons. It distinguishes direct import observations from candidate distributions and explicitly requested metadata.
 
 In this example, verification makes four detector calls. Minimization attempts six deletions, generates and evaluates two candidates, accepts both, and makes four additional calls. The final unsuccessful scan completes exactly at the budget limit. A budget of four produces the same reduced pair but stops before that scan can establish completion.
 
@@ -398,6 +399,8 @@ $$
 
 When no decisive checks exist, the pass rate is undefined.
 
+Custom operators can supply a `non_applicability_reason(trace)` hook and a stable `Mutation.variant` for each distinct edit. Both reducers preserve declared variants. Unlabelled custom edits retain weaker matching.
+
 To see which operators generated cases, use `verify_with_coverage()` in Python or add `--coverage` to `mutagenx run`. The [coverage report](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#operator-coverage) separates operator applicability from the fraction of generated cases with decisive verdicts. A run can pass even when some requested operators generated no cases.
 
 Inspect `result.original_execution` and `result.mutant_execution` to see which calls returned a verdict, abstained, failed or were prevented. Use `result.to_dict(diagnostics=True)` or `--diagnostics` to include [execution diagnostics](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#execution-diagnostics) in reports.
@@ -442,6 +445,7 @@ MutagenX separates trace representation, transformation, verification, and reduc
 | `minimize.py` | Dependency-aware counterexample reduction |
 | `isolation.py`, `_worker.py` | Worker supervision and execution |
 | `limits.py` | Per-trace work budgets |
+| `provenance.py` | Direct import observations and distribution metadata |
 | `cli.py` | Command-line interface and report generation |
 
 The architecture prioritizes deterministic execution, explicit behavioral assumptions, minimal runtime dependencies, and separation of concerns.
@@ -483,6 +487,8 @@ These research directions represent planned and ongoing work rather than impleme
 - [x] Dependency-aware delta debugging
 - [x] Opt-in process isolation, per-trace work limits, worker deadlines and ordered parallel batches
 - [x] Coverage, execution diagnostics, run manifests and work statistics
+- [x] Custom non-applicability reasons
+- [x] Stable mutation variants and partial dependency provenance
 - [x] Regression tests, property-based reference checks and three synthetic evaluations
 
 ### Initial public alpha requirements
@@ -496,8 +502,6 @@ These research directions represent planned and ongoing work rather than impleme
 ### Post-release planned development
 
 - [ ] Check for CLI name collisions
-- [ ] Custom non-applicability reasons
-- [ ] Stable mutation variants and dependency provenance
 - [ ] Stronger resource controls and sandbox evaluation
 - [ ] NVIDIA AutoFA interoperability
 - [ ] OpenTelemetry interoperability

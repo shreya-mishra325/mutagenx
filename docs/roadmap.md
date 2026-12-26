@@ -42,6 +42,10 @@ Phase 7 adds [dependency-aware delta debugging](minimization.md#dependency-aware
 
 Phase 8 adds [per-trace workers, deadlines, execution budgets and ordered batches](execution.md) in the source tree. Phase 8B adds [snapshot-bound validation](execution.md#worker-response-validation) of case completeness, diagnostics, budgets and reduced witnesses. The [synthetic measurements](evaluation.md#worker-measurements) describe local costs.
 
+### Custom contracts and dependency provenance
+
+Phase 9 adds [custom non-applicability codes and stable variant identifiers](mutation-contracts.md#operator-interface). Both reduction strategies preserve declared identity. Opt-in manifests include [partial dependency provenance](reproducibility.md#dependency-provenance) with observed imports, candidate distributions and explicit requests. The supervisor checks deterministic fields and validates worker observations.
+
 ## Initial public alpha requirements
 
 The first public alpha, [v0.1.0a1](https://github.com/shreya-mishra325/mutagenx/releases/tag/v0.1.0a1), is available on GitHub. See the [changelog](../CHANGELOG.md) for details. [Version 0.1.0a2](https://pypi.org/project/mutagnx/0.1.0a2/) is available on PyPI.
@@ -60,8 +64,8 @@ We published `mutagnx` through [Trusted Publishing](testing.md#publishing-distri
 
 ### Mutation contracts, replay and reduction
 
-- Support custom non-applicability reasons and composable, dependency-preserving transformations. Specify semantic preconditions and independent evidence for additional directional predicates.
-- Identify stable mutation variants and fixed parameters separately from values recomputed during reduction. Record imported dependency provenance for replay. The current operator name, target and relation can describe multiple edits.
+- Support composable, dependency-preserving transformations. Specify semantic preconditions and independent evidence for additional directional predicates.
+- Evaluate replay fidelity for transitive imports, native extensions and unlabelled custom generators.
 - Compare dependency-aware delta debugging with graph slicing. Compare reduction orders with exhaustive valid subsets on small inputs while preserving the witness. Report completed searches separately from budget exhaustion.
 
 ### Execution and scalability
