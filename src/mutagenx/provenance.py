@@ -1,13 +1,14 @@
 """Partial, path-free dependency observations for an opt-in execution manifest."""
 from __future__ import annotations
 
-import builtins
+from collections.abc import Iterator
+from contextlib import contextmanager
 from hashlib import file_digest
-from importlib.machinery import ExtensionFileLoader, SourceFileLoader
+from importlib.machinery import ExtensionFileLoader, ModuleSpec, SourceFileLoader
 from pathlib import Path
 import re
 import sys
-from types import ModuleType
+from types import CodeType, FrameType, ModuleType
 
 Imports = dict[str, tuple[str, str | None]]
 
@@ -32,37 +33,130 @@ def _origin(name: str) -> tuple[str, str | None]:
     if type(module) is not ModuleType:
         return "unknown", None
     spec = vars(module).get("__spec__")
-    loader = getattr(spec, "loader", None)
-    if isinstance(loader, ExtensionFileLoader):
+    if type(spec) is not ModuleSpec:
+        return "unknown", None
+    loader = spec.loader
+    if type(loader) is ExtensionFileLoader:
         return "extension", None
-    if isinstance(loader, SourceFileLoader):
+    if type(loader) is SourceFileLoader:
         digest = None
         if name.partition(".")[0] not in sys.stdlib_module_names:
+            paths = (loader.path, spec.origin, vars(module).get("__file__"))
+            if (type(loader.name) is not str or loader.name != name
+                    or not all(type(p) is str and p == loader.path for p in paths)):
+                return "unknown", None
             path = Path(loader.path)
-            if path.suffix == ".py" and path.is_file():
+            if path.is_absolute() and path.suffix == ".py" and path.is_file():
                 with path.open("rb") as stream:
                     digest = file_digest(stream, "sha256").hexdigest()
         return "source", digest
-    if getattr(spec, "origin", None) in ("built-in", "frozen"):
+    if type(spec.origin) is str and spec.origin in ("built-in", "frozen"):
         return spec.origin, None
     return "unknown", None
 
 
-def observe_imports(module: ModuleType, imports: Imports) -> None:
-    """Observe successful absolute imports through this detector's own builtins."""
-    original = builtins.__import__
+def _import_sites(code: CodeType) -> dict[CodeType, dict[int, str]]:
+    """Index completion offsets of recognized absolute imports in this snapshot."""
+    import dis
 
-    def observed(name, globals=None, locals=None, fromlist=(), level=0):
-        result = original(name, globals, locals, fromlist, level)
-        if not level and _module_name(name) and name not in imports:
-            try:
-                imports[name] = _origin(name)
-            except Exception:
-                # Missing files or unusual loaders must not turn a successful import into a fault.
-                imports[name] = ("unknown", None)
-        return result
+    sites = {}
+    pending = [code]
+    while pending:
+        current = pending.pop()
+        pending.extend(c for c in current.co_consts if type(c) is CodeType)
+        if dis.opmap["IMPORT_NAME"] not in current.co_code:
+            continue
+        instructions = list(dis.get_instructions(current))
+        for i, op in enumerate(instructions):
+            if op.opname != "IMPORT_NAME" or i < 2 or not _module_name(op.argval):
+                continue
+            level = instructions[i - 2]
+            if level.opname not in ("LOAD_CONST", "LOAD_SMALL_INT") or level.argval != 0:
+                continue
+            # Wait for a successful import, including member lookup for from-imports.
+            j = i + 1
+            while (j + 1 < len(instructions) and instructions[j].opname == "IMPORT_FROM"
+                   and instructions[j + 1].opname.startswith("STORE_")):
+                j += 2
+            if j < len(instructions) and instructions[j].opname in (
+                "STORE_FAST", "STORE_NAME", "STORE_GLOBAL", "STORE_DEREF", "POP_TOP"
+            ):
+                sites.setdefault(current, {})[instructions[j].offset] = op.argval
+    return sites
 
-    module.__dict__["__builtins__"] = {**vars(builtins), "__import__": observed}
+
+@contextmanager
+def observe_imports(module: ModuleType, code: CodeType, imports: Imports) -> Iterator[None]:
+    """Observe only this detector's import sites on the executing thread."""
+    if (sys.implementation.name != "cpython" or sys.gettrace() is not None
+            or sys.getprofile() is not None):
+        yield
+        return
+
+    namespace = vars(module)
+    names: set[str] = set()
+
+    def trace(frame: FrameType, event: str, arg: object):
+        if event != "call" or frame.f_globals is not namespace:
+            return None
+        try:
+            current = frame.f_code
+            offsets = sites.get(current)
+        except Exception:
+            # Frame access can be denied by an audit hook.
+            return None
+        if not offsets:
+            return None
+        last_site = max(offsets)
+
+        def observe(frame: FrameType, event: str, arg: object):
+            if event == "opcode":
+                offset = frame.f_lasti
+                name = offsets.get(offset)
+                if name is not None and sys.modules.get(name) is not None:
+                    names.add(name)
+                    del offsets[offset]
+                    if not offsets:
+                        sites.pop(current, None)
+                # Avoid tracing the rest of a hot frame for an untaken branch.
+                if not offsets or offset >= last_site:
+                    frame.f_trace_opcodes = False
+                    frame.f_trace = None
+                    if not sites and sys.gettrace() is trace:
+                        sys.settrace(None)
+                    return None
+            return frame.f_trace
+
+        # Set the local trace before enabling opcode events on newer CPython.
+        frame.f_trace = observe
+        frame.f_trace_lines = False
+        frame.f_trace_opcodes = True
+        return observe
+
+    try:
+        sites = _import_sites(code)
+        if sites:
+            # Python 3.12 needs an opcode-enabled frame at installation time.
+            if sys.version_info[:2] == (3, 12):
+                sys._getframe().f_trace_opcodes = True
+            sys.settrace(trace)
+    except Exception:
+        # Unsupported bytecode or a denied tracing request leaves provenance partial.
+        yield
+        return
+    try:
+        yield
+    finally:
+        if sys.gettrace() is trace:
+            sys.settrace(None)
+        sites.clear()
+
+    for name in sorted(names):
+        try:
+            imports[name] = _origin(name)
+        except Exception:
+            # Optional sampling must not change the detector's outcome.
+            imports[name] = ("unknown", None)
 
 
 def records(imports: Imports) -> list[dict]:

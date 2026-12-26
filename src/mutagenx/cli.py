@@ -9,11 +9,13 @@ import os
 import platform
 import sys
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import asdict
 from enum import IntEnum
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from types import CodeType, ModuleType
 
 from . import (
     DirectionalResolveSingleError, ErrorWording, Operator, RenameIDs, ResolveSingleError,
@@ -50,7 +52,8 @@ def load_detector(spec: str) -> Detector:
 
 
 def _load_detector_snapshot(
-    spec: str, snapshot: bytes | None = None, imports: provenance.Imports | None = None,
+    spec: str, snapshot: bytes | None = None,
+    observe: Callable[[ModuleType, CodeType], None] | None = None,
 ) -> tuple[Detector, bytes]:
     path, sep, name = spec.rpartition(":")
     if not sep or not path or not name:
@@ -62,12 +65,12 @@ def _load_detector_snapshot(
     if module_spec is None or module_spec.loader is None:
         raise ValueError("cannot load detector")
     module = importlib.util.module_from_spec(module_spec)
-    if imports is not None:
-        provenance.observe_imports(module, imports)
     # Compile bytes directly so Python handles encoding declarations but never reads a .pyc.
     if snapshot is None:
         snapshot = source.read_bytes()
     code = compile(snapshot, module.__file__, "exec", dont_inherit=True)
+    if observe is not None:
+        observe(module, code)
     # Dataclasses can consult sys.modules while resolving postponed annotations.
     missing = object()
     previous = sys.modules.get(module_spec.name, missing)
@@ -353,20 +356,30 @@ def _run_trace(
     if data is None:
         return {"error": "invalid_trace"}
     trace, raw = data
-    if args.manifest and imports is None:
-        imports = {}
-    try:
-        detector, source = _load_detector_snapshot(args.detector, snapshot, imports)
-    except Exception:
-        return {"error": "load_failure"}
-
     limits = _limits(args)
     track = observations is not None or any(n is not None for n in limits.values())
     budget = Budget(limits, observations) if track else None
-    token = active.set(budget)
     try:
-        manifest = _manifest(args, trace, raw, source) if args.manifest else None
-        report = _evaluate_run(args, trace, detector, manifest)
+        with ExitStack() as stack:
+            observe = None
+            if args.manifest:
+                if imports is None:
+                    imports = {}
+
+                def observe(module: ModuleType, code: CodeType) -> None:
+                    stack.enter_context(provenance.observe_imports(module, code, imports))
+
+            try:
+                detector, source = _load_detector_snapshot(args.detector, snapshot, observe)
+            except Exception:
+                return {"error": "load_failure"}
+
+            token = active.set(budget)
+            try:
+                manifest = _manifest(args, trace, raw, source) if args.manifest else None
+                report = _evaluate_run(args, trace, detector, manifest)
+            finally:
+                active.reset(token)
         if manifest is not None and imports is not None:
             manifest["dependencies"] = provenance.dependencies(
                 provenance.records(imports), args.dependency
@@ -378,8 +391,6 @@ def _run_trace(
         return {"error": "max_" + str(exc), "used": budget.used}
     except Exception:
         return {"error": "internal_failure"}
-    finally:
-        active.reset(token)
 
 
 _ERRORS = {

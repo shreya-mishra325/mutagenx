@@ -1,6 +1,6 @@
 # 0022. Partial detector dependency provenance
 
-**Status** Accepted for Phase 9. Extends [ADR 0016](0016-execution-manifests-and-work-accounting.md) and supersedes the protocol version in [ADR 0020](0020-worker-protocol-integrity.md).
+**Status** Accepted for Phase 9. [ADR 0023](0023-provenance-transparency.md) revises observation and sampling. Extends [ADR 0016](0016-execution-manifests-and-work-accounting.md) and supersedes the protocol version in [ADR 0020](0020-worker-protocol-integrity.md).
 
 ## Context
 
