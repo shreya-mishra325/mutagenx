@@ -7,3 +7,4 @@ include examples/benchmark_validation.py examples/benchmark_execution.py example
 include examples/synthetic/wording.json examples/synthetic/identifiers.json examples/synthetic/direction.json
 recursive-include tests *.py
 include .github/workflows/publish.yml
+include examples/autofa_trajectory.py
