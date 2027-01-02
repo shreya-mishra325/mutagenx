@@ -116,6 +116,8 @@ The generated report contains the original trace, transformed trace, mutation as
 
 This command exits with code `1` because the wording transformation exposes a violation. In the [example report](https://github.com/shreya-mishra325/mutagenx/blob/main/examples/brittle-report.json), the minimized pair retains only the tool call and its result. Both results have status `error`, yet the verdict changes from `True` to `False`.
 
+See the [CLI reference](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/cli.md) for batch execution, limits, exit codes and reproducible reports.
+
 ## How It Works
 
 ```mermaid
@@ -232,127 +234,28 @@ In Python, pass `strategy="ddmin"` to `minimize()` or `minimize_with_stats()`. B
 
 ## Python API
 
-MutagenX can be used independently of its command-line interface.
+A deterministic detector returns `True` when its target behavior is present, `False` when absent and `None` to abstain.
 
 ```python
-from mutagenx import (
-    Trace,
-    ErrorWording,
-    RenameIDs,
-    verify,
-    summarize,
-)
-
-trace = Trace.load("examples/trace.json")
-
+from mutagenx import ErrorWording, RenameIDs, Trace, summarize, verify
 
 def detector(trace: Trace) -> bool:
-    return any(
-        event.kind == "tool_result"
-        and event.status == "error"
-        for event in trace.events
-    )
+    return any(e.kind == "tool_result" and e.status == "error" for e in trace.events)
 
-
-operators = [
-    ErrorWording(),
-    RenameIDs(),
-]
-
-results = verify(detector, trace, operators)
-
+trace = Trace.load("examples/trace.json")
+results = verify(detector, trace, [ErrorWording(), RenameIDs()])
 print(summarize(results))
 ```
 
-### Detector Interface
+See the [Python API reference](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/python-api.md) for coverage, diagnostics, reduction and work accounting.
 
-A detector is a callable that accepts a trace and returns a Boolean verdict or abstains.
+### NVIDIA AutoFA Integration
 
-```python
-Callable[[Trace], bool | None]
-```
+The optional [AutoFA adapter](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/integrations/autofa.md) imports a subset of native trajectories with explicit tool-result evidence. `DetectorBridge` projects mutations and reduced traces onto a saved copy of the rollout, preserving unaffected tool arguments and call references. It invokes trusted, offline Python `detect(item)` functions directly.
 
-| Return value | Interpretation |
-| --- | --- |
-| `True` | The target behavior is present |
-| `False` | The target behavior is absent |
-| `None` | Insufficient evidence or abstention |
+A separate experimental runner uses AutoFA’s native sandbox to validate two reviewed upstream examples. The public bridge does not provide sandboxing or load detector libraries.
 
-Detectors should be deterministic and free of side effects to ensure reproducible verification.
-
-### Execution Statistics
-
-For engine-generated results, `sum(result.detector_calls for result in results)` counts actual verification calls, including abstentions and exceptions. Calls prevented by rejected evidence or an exception on the original trace contribute nothing.
-
-For a violation, `minimize_with_stats(detector, result, operator, max_checks=1000)` returns the reduced `Result` and an immutable `ReductionStats` record. The original `minimize()` interface returns only the reduced result. Both functions require an exact nonnegative integer budget. See [work accounting](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/minimization.md#work-accounting) for the counting rules.
-
-## CLI Reference
-
-The [Phase 8 execution options](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/execution.md) require this checkout. They are absent from the published 0.1.0a3 package.
-
-| Command or option | Description |
-| --- | --- |
-| `mutagenx check` | Validate an execution trace |
-| `mutagenx run` | Evaluate a detector against trace mutations |
-| `mutagenx batch` | Verify traces in independent processes, returning results in input order |
-| `--jobs N` | Set batch concurrency (default 1) |
-| `--isolate` | Run a single trace in a fresh process |
-| `--timeout S` | Set a wall-clock deadline in seconds for each isolated worker |
-| `--max-calls N`, `--max-cases N`, `--max-deletions N` | Limit detector calls, generated cases and reduction attempts across one trace |
-| `--detector` | Execute a trusted Python source file as `file.py:function` |
-| `--minimize` | Reduce violating counterexamples |
-| `--strategy {greedy,ddmin}` | Select the search used with `--minimize` (default `greedy`) |
-| `--max-checks N` | Set the deletion budget per violation with `--minimize` (default 1000) |
-| `--manifest` | Include input fingerprints, variants, dependency observations, configuration, and termination reasons |
-| `--dependency NAME` | With `--manifest`, request installed metadata for a distribution (repeatable) |
-| `--stats` | Report detector calls separately for verification and minimization, with work statistics for each reduction |
-| `--report` | Export a structured JSON report to a path distinct from both inputs |
-| `--coverage` | Include per-operator applicability, reasons and outcome counts |
-| `--diagnostics` | Include per-trace execution details. Without `--report`, print the full report including traces to stdout. |
-| `--any-error-contract` | Add the relative tool-error sensitivity test |
-| `--directional-any-error` | Run only the evidence-backed recorded tool error check |
-
-The CLI compiles the specified `.py` file from its current source bytes. Imported dependencies follow normal Python cache rules. See [detector loading](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#detector-loading) for supported formats and limitations.
-
-For additional options:
-
-```bash
-uv run mutagenx --help
-uv run mutagenx run --help
-```
-
-### Exit Codes
-
-| Code | Meaning |
-| --- | --- |
-| `0` | Trace validation succeeded, or at least one check ran and all passed |
-| `1` | One or more violations without unresolved checks |
-| `2` | Invalid arguments or trace, unresolved checks, or no generated cases |
-| `3` | Detector loading failed |
-| `4` | Unsafe report destination, JSON serialization failure or report writing failure |
-| `5` | Internal failure, worker failure or invalid worker response |
-| `6` | Worker timeout or exhausted per-trace limit |
-| `130` | Interrupted worker supervision |
-
-An unresolved check takes precedence over a violation. A single run interrupted by an operational failure emits no summary. Batch reports individual failures on stdout and preserves the previous file. The CLI rejects report paths that alias the trace or detector, including symbolic and hard links. Publication replaces an independent destination symlink itself and leaves its target unchanged. See [exit precedence and report handling](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#exit-codes-and-report-handling).
-
-### Execution Manifests and Reproducibility
-
-The quickstart experiment can also record input fingerprints and measure the work required to reproduce the violation.
-
-```bash
-uv run mutagenx run examples/trace.json \
-    --detector examples/detector.py:brittle \
-    --minimize --max-checks 6 \
-    --manifest --stats \
-    --report run.json
-```
-
-The versioned manifest records SHA-256 fingerprints of the raw trace bytes, the canonical trace representation, and the exact detector source bytes compiled. It also records the MutagenX and Python versions, selected callable, ordered operator requests, configuration, verification outcome, and termination reasons. It distinguishes direct import observations from candidate distributions and explicitly requested metadata.
-
-In this example, verification makes four detector calls. Minimization attempts six deletions, generates and evaluates two candidates, accepts both, and makes four additional calls. The final unsuccessful scan completes exactly at the budget limit. A budget of four produces the same reduced pair but stops before that scan can establish completion.
-
-Both reporting options are independent and opt-in. The [replay procedure](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/reproducibility.md) compares fingerprints, settings, and observed results. Matching fingerprints cannot establish identical behavior for stateful detectors, imported dependencies, or external services.
+The [ShellBench evaluation](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/evaluation/autofa.md) compares greedy and ddmin reduction on the same witnesses. Which strategy retained fewer events depended on the deletion budget.
 
 ## Mutation Operators
 
@@ -403,8 +306,6 @@ Custom operators can supply a `non_applicability_reason(trace)` hook and a stabl
 
 To see which operators generated cases, use `verify_with_coverage()` in Python or add `--coverage` to `mutagenx run`. The [coverage report](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#operator-coverage) separates operator applicability from the fraction of generated cases with decisive verdicts. A run can pass even when some requested operators generated no cases.
 
-Inspect `result.original_execution` and `result.mutant_execution` to see which calls returned a verdict, abstained, failed or were prevented. Use `result.to_dict(diagnostics=True)` or `--diagnostics` to include [execution diagnostics](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md#execution-diagnostics) in reports.
-
 Metamorphic consistency should not be interpreted as absolute detector correctness.
 
 For example, a detector that globally inverts its Boolean outputs can still satisfy both equality and inequality relations. Establishing directional correctness requires independently grounded behavioral evidence.
@@ -452,12 +353,14 @@ The architecture prioritizes deterministic execution, explicit behavioral assump
 
 ## Documentation
 
-- [Architecture](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/architecture.md) and [architectural decision records](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/adr/README.md)
-- [Trace model](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/trace-model.md) and [mutation contracts](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/mutation-contracts.md)
-- [Verification](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md), [counterexample minimization](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/minimization.md) and [examples](https://github.com/shreya-mishra325/mutagenx/tree/main/examples/)
-- [Reproducibility](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/reproducibility.md), [synthetic evaluation](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/evaluation.md) and [ADR 0016 on execution manifests and work accounting](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/adr/0016-execution-manifests-and-work-accounting.md)
-- [Changelog](https://github.com/shreya-mishra325/mutagenx/blob/main/CHANGELOG.md) and [second engineering audit](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/audits/0002-engineering-audit.md)
-- [Design notes](https://github.com/shreya-mishra325/mutagenx/blob/main/DESIGN.md), [engineering audit](https://github.com/shreya-mishra325/mutagenx/blob/main/AUDIT.md) and [development roadmap](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/roadmap.md)
+The [documentation index](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/README.md) groups guides by task.
+
+| Topic | Guides |
+| --- | --- |
+| Usage | [CLI](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/cli.md), [Python API](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/python-api.md), [execution controls](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/execution.md) |
+| Verification | [Trace model](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/trace-model.md), [mutation contracts](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/mutation-contracts.md), [verification](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/verification.md), [minimization](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/minimization.md) |
+| Experiments | [Reproducibility](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/reproducibility.md), [synthetic evaluation](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/evaluation.md), [AutoFA integration](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/integrations/autofa.md), [ShellBench study](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/evaluation/autofa.md) |
+| Engineering | [Architecture](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/architecture.md), [decision records](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/adr/README.md), [testing](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/testing.md), [changelog](https://github.com/shreya-mishra325/mutagenx/blob/main/CHANGELOG.md) |
 
 ## Research Direction
 
@@ -519,78 +422,9 @@ MutagenX is currently an early-stage research implementation.
 - Offline trace transformations are not executed counterfactuals and cannot independently establish causal effects.
 - Counterexample minimization does not guarantee global minimality.
 - The current implementation supports a minimal trace schema and a limited set of mutation operators.
-- The optional [NVIDIA AutoFA trajectory adapter](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/integrations/autofa.md) imports a subset of native steps. A source-bound bridge supports trusted offline Python step detectors.
+- AutoFA projection requires representable source edits. Unsupported projections leave verification unresolved.
 
 Detector functions execute with the host process's permissions. Optional worker deadlines provide fault containment. There is no security sandbox. Only trusted detector implementations and authorized trace data should be used. See the [security policy](https://github.com/shreya-mishra325/mutagenx/blob/main/SECURITY.md) for safe handling and private vulnerability reporting.
-
-## Development
-
-Clone the repository and install the development dependencies:
-
-```bash
-git clone https://github.com/shreya-mishra325/mutagenx.git
-cd mutagenx
-uv sync --locked --extra dev
-```
-
-Run the test suite:
-
-```bash
-uv run --locked --extra dev pytest -q
-```
-
-The [testing guide](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/testing.md) describes the generated traces, exhaustive small-graph checks, independent verification models and how to replay a failing seed.
-
-Build the Python distribution:
-
-```bash
-uv build
-```
-
-### Project Structure
-
-```text
-mutagenx/
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   ├── PULL_REQUEST_TEMPLATE.md
-│   └── workflows/
-├── docs/
-│   ├── adr/
-│   ├── audits/
-│   ├── execution.md
-│   ├── evaluation.md
-│   └── reproducibility.md
-├── src/
-│   └── mutagenx/
-│       ├── __init__.py
-│       ├── __main__.py
-│       ├── trace.py
-│       ├── mutations.py
-│       ├── contracts.py
-│       ├── evidence.py
-│       ├── engine.py
-│       ├── minimize.py
-│       ├── limits.py
-│       ├── isolation.py
-│       ├── _worker.py
-│       └── cli.py
-├── examples/
-│   ├── synthetic/
-│   ├── benchmark_execution.py
-│   └── evaluate.py
-├── tests/
-├── CHANGELOG.md
-├── DESIGN.md
-├── AUDIT.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── SECURITY.md
-├── MANIFEST.in
-├── pyproject.toml
-├── uv.lock
-└── LICENSE
-```
 
 ## Contributing
 
