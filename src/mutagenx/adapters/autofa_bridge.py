@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from ..trace import Event, Trace
-from .autofa import Conversion, ConversionError, convert_item
+from .autofa import Conversion, ConversionError, _check_json, convert_item
 
 
 class ProjectionError(ValueError):
@@ -149,14 +149,18 @@ class DetectorBridge:
     def __init__(self, detect: Callable[[dict], bool | None], converted: Conversion, item: dict):
         if not callable(detect) or set(item) != {"response_text"}:
             raise ProjectionError("unsupported_detector_or_fields")
-        if convert_item(item) != converted:
-            raise ProjectionError("source_mismatch")
         blob = item["response_text"]
         encoded = type(blob) is str
+        if not encoded:
+            _check_json(blob)
+        snapshot = blob if encoded else json.dumps(blob)
+        bound = {"response_text": snapshot if encoded else json.loads(snapshot)}
+        if convert_item(bound) != converted:
+            raise ProjectionError("source_mismatch")
         object.__setattr__(self, "detect", detect)
         object.__setattr__(self, "converted", converted)
         object.__setattr__(self, "_encoded", encoded)
-        object.__setattr__(self, "_snapshot", blob if encoded else json.dumps(blob))
+        object.__setattr__(self, "_snapshot", snapshot)
 
     def project(self, trace: Trace) -> dict:
         """Return an independent item after checking the requested event projection."""

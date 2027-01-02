@@ -48,7 +48,7 @@ Phase 9 adds [custom non-applicability codes and stable variant identifiers](mut
 
 ### Trajectory import
 
-Phase 10B adds a restricted detector bridge with source-preserving projection. Phase 10A adds an optional [NVIDIA AutoFA native steps adapter](integrations/autofa.md) with explicit status evidence, call pairing and separate conversion provenance.
+[Phase 10C](evaluation/autofa.md) compares bounded reduction strategies and validates two reviewed native examples. Phase 10B adds a restricted detector bridge with source-preserving projection. Phase 10A adds an optional [NVIDIA AutoFA native steps adapter](integrations/autofa.md) with explicit status evidence, call pairing and separate conversion provenance.
 
 ## Initial public alpha requirements
 
