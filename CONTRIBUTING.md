@@ -10,9 +10,11 @@ For substantial changes, open a feature request before implementation. Describe 
 
 ## Development environment
 
-Use Python 3.11 or later. From the root of a checkout, install the locked development dependencies and run the tests.
+Use Python 3.11 or later. Clone the repository, install the locked development dependencies and run the tests.
 
 ```bash
+git clone https://github.com/shreya-mishra325/mutagenx.git
+cd mutagenx
 uv sync --locked --extra dev
 uv run --locked --extra dev pytest -q
 ```
@@ -25,6 +27,59 @@ python -m pytest -q
 ```
 
 The [CI workflow](.github/workflows/ci.yml) also runs the packaged tests against an installed wheel. For packaging changes, build with `uv build` and check that the source archive contains any required fixtures. Local pytest runs add `src` to the import path and can miss packaging omissions.
+
+## Repository layout
+
+Selected files and directories are shown below.
+
+```text
+mutagenx/
+├── .github/
+│   ├── ISSUE_TEMPLATE/
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/
+├── docs/
+│   ├── adr/
+│   ├── audits/
+│   ├── evaluation/
+│   ├── integrations/
+│   ├── cli.md
+│   ├── python-api.md
+│   ├── execution.md
+│   ├── evaluation.md
+│   └── reproducibility.md
+├── src/
+│   └── mutagenx/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── adapters/
+│       ├── provenance.py
+│       ├── trace.py
+│       ├── mutations.py
+│       ├── contracts.py
+│       ├── evidence.py
+│       ├── engine.py
+│       ├── minimize.py
+│       ├── limits.py
+│       ├── isolation.py
+│       ├── _worker.py
+│       └── cli.py
+├── examples/
+│   ├── synthetic/
+│   ├── benchmark_execution.py
+│   └── evaluate.py
+├── tests/
+├── CHANGELOG.md
+├── DESIGN.md
+├── AUDIT.md
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
+├── MANIFEST.in
+├── pyproject.toml
+├── uv.lock
+└── LICENSE
+```
 
 ## Property tests
 
