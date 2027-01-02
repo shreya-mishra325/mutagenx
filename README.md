@@ -519,7 +519,7 @@ MutagenX is currently an early-stage research implementation.
 - Offline trace transformations are not executed counterfactuals and cannot independently establish causal effects.
 - Counterexample minimization does not guarantee global minimality.
 - The current implementation supports a minimal trace schema and a limited set of mutation operators.
-- The optional [NVIDIA AutoFA trajectory adapter](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/integrations/autofa.md) imports a subset of native steps. Detector integration remains planned.
+- The optional [NVIDIA AutoFA trajectory adapter](https://github.com/shreya-mishra325/mutagenx/blob/main/docs/integrations/autofa.md) imports a subset of native steps. A source-bound bridge supports trusted offline Python step detectors.
 
 Detector functions execute with the host process's permissions. Optional worker deadlines provide fault containment. There is no security sandbox. Only trusted detector implementations and authorized trace data should be used. See the [security policy](https://github.com/shreya-mishra325/mutagenx/blob/main/SECURITY.md) for safe handling and private vulnerability reporting.
 

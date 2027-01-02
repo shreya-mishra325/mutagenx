@@ -27,3 +27,7 @@ Use a fresh path in a private, trusted directory. Before detector loading and ag
 Publishing over an independent symlink replaces the link itself. Replacement can change file permissions. Failed runs can leave stale reports. Check the [exit code and run output](docs/verification.md#exit-codes-and-report-handling) before consuming a report.
 
 Temporary files hold report data in the destination directory. A crash or a failed cleanup can leave them behind. Atomic replacement depends on filesystem support and does not ensure persistence after a crash.
+
+## AutoFA callable trust
+
+The [detector bridge](docs/integrations/autofa.md#trusted-detector-bridge) executes trusted Python functions directly with process permissions. Never pass downloaded library code or functions requiring sandbox enforcement. Treat bridge objects, projected items and reports as sensitive. They can contain tool arguments, private output or paths. Use only authorized local data.

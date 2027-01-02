@@ -28,12 +28,13 @@ These records describe MutagenX design decisions and their implementation status
 | [0022](0022-dependency-provenance.md) | Partial detector dependency provenance | Import observations, metadata and worker validation |
 | [0023](0023-provenance-transparency.md) | Dependency provenance and live builtins | Thread-local observation and its limits |
 | [0024](0024-autofa-trajectories.md) | NVIDIA AutoFA trajectory projection | Explicit status, pairing and conversion provenance |
+| [0025](0025-autofa-bridge.md) | Source-bound detector bridge | Trusted callable scope and projection invariants |
 
 ## Provenance
 
 Records 0001–0005 are retrospective. The initial repository commit `0284619` contains the implementation, [design notes](../../DESIGN.md) and [audit](../../AUDIT.md). The [project overview](../../README.md) also describes the implemented design. These sources establish behavior and some intent. They do not establish a historical comparison of alternatives or a formal approval process.
 
-The alternatives and rationale in those five records are retrospective analysis. Records 0006–0024 document decisions at implementation time, from Phase 2A through AutoFA trajectory import.
+The alternatives and rationale in those five records are retrospective analysis. Records 0006–0025 document decisions at implementation time, from Phase 2A through the AutoFA detector bridge.
 
 ## Adding a record
 

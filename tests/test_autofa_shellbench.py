@@ -9,6 +9,8 @@ import tarfile
 
 import pytest
 
+from mutagenx import RenameIDs, verify
+from mutagenx.adapters.autofa_bridge import DetectorBridge
 from mutagenx.adapters.autofa import ConversionError, convert_item
 
 
@@ -22,6 +24,7 @@ def test_fable_rollouts():
     assert digest == "97ff1c4bab356f9466e739510f55008250dde64530298bc31e3a725b10b850c2"
     example = Path(__file__).resolve().parents[1] / "examples" / "autofa_trajectory.py"
     demonstrate = runpy.run_path(str(example))["demonstrate"]
+    evaluation = runpy.run_path(str(example.with_name("evaluate_autofa.py")))
     counts = Counter()
     with zstandard.open(archive, "rb") as stream, tarfile.open(fileobj=stream, mode="r|") as tar:
         for member in tar:
@@ -50,7 +53,11 @@ def test_fable_rollouts():
                     convert_item(item)
                 counts["rejected"] += 1
                 continue
-            events = convert_item(item).trace.events
+            source = convert_item(item)
+            bridge = DetectorBridge(evaluation["identifiers"], source, item)
+            result, = verify(bridge, source.trace, [RenameIDs()])
+            assert (result.before, result.after, result.outcome) == (False, True, "violation")
+            events = source.trace.events
             positions = {e.id: j for j, e in enumerate(events)}
             actual = [(e.kind, e.text, positions.get(e.call_id), e.status) for e in events]
             if actual != expected:

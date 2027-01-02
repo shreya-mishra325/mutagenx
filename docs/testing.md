@@ -135,3 +135,7 @@ Repeating the 51-sample measurement above against `76d6963` on CPython 3.13.14 g
 | Untaken branch and loop | 0.161 / 0.422 | 69.8 / 67.8 |
 
 These samples exclude startup and publication. Pending import sites can keep tracing active across calls. The [observation policy](reproducibility.md#dependency-provenance) describes the trade-off.
+
+## AutoFA integration
+
+The separate [integration workflow](../.github/workflows/autofa.yml) uses Python 3.13, pinned source and a checksum-verified archive. Follow the [local gate and evaluation instructions](integrations/autofa.md#offline-evaluation). A skipped integration test fails the gate.

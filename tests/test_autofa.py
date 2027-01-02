@@ -248,3 +248,48 @@ def test_reject_parser_loss(monkeypatch):
     stub.parse = lambda _: {"ok": True, "limitations": ["private"]}
     with pytest.raises(ConversionError, match="parser_limitations"):
         convert_item(item)
+
+
+@pytest.mark.usefixtures("parser")
+@pytest.mark.parametrize("raw,valid", [
+    ("one", True), ("other", False),
+    ([{"type": "text", "text": "one"}], True),
+    ([{"type": "text", "text": "one"}, {"type": "text", "text": "two"}], False),
+])
+def test_raw_content(raw, valid):
+    extra = {"tool_result_is_error": False,
+             "tool_result_metadata": {"raw_tool_result": {"content": raw}}}
+    result = {"source_call_id": "a", "content": "one", "extra": extra}
+    item = rollout(dict(agent("a"), observation={"results": [result]}))
+    if valid:
+        assert convert_item(item).trace.events[-1].text == "one"
+    else:
+        with pytest.raises(ConversionError, match="conflicting_content|multipart_result"):
+            convert_item(item)
+
+
+@pytest.mark.usefixtures("parser")
+def test_structured_display():
+    output = dict(stdout="abc", stderr="xyz", interrupted=False, isImage=False, flag=False)
+    details = {"raw_tool_result": {"content": "raw"}, "tool_use_result": output}
+    text = 'raw\n\n[stdout]\nabc\n[stderr]\nxyz\n[metadata] {"flag":false}'
+    result = {"source_call_id": "a", "content": text, "status": "ok",
+              "extra": {"tool_result_metadata": details}}
+    item = rollout(dict(agent("a"), observation={"results": [result]}))
+    assert convert_item(item).trace.events[-1].text == text
+    output["stdout"] = "other"
+    with pytest.raises(ConversionError, match="conflicting_content"):
+        convert_item(item)
+
+
+def test_ci_rejects_skips(tmp_path):
+    from pathlib import Path
+    import runpy
+
+    check = runpy.run_path(str(Path(__file__).with_name("run_autofa.py")))["check_report"]
+    report = tmp_path / "report.xml"
+    report.write_text('<testsuite><testcase name="test_bridge"><skipped/></testcase>'
+                      '<testcase name="test_fable_rollouts"/>'
+                      '<testcase name="test_nvidia_parser_integration"/></testsuite>')
+    with pytest.raises(SystemExit):
+        check(report)

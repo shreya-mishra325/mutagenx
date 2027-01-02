@@ -48,7 +48,7 @@ Phase 9 adds [custom non-applicability codes and stable variant identifiers](mut
 
 ### Trajectory import
 
-Phase 10A adds an optional [NVIDIA AutoFA native steps adapter](integrations/autofa.md) with explicit status evidence, call pairing and separate conversion provenance.
+Phase 10B adds a restricted detector bridge with source-preserving projection. Phase 10A adds an optional [NVIDIA AutoFA native steps adapter](integrations/autofa.md) with explicit status evidence, call pairing and separate conversion provenance.
 
 ## Initial public alpha requirements
 
@@ -79,7 +79,7 @@ We published `mutagnx` through [Trusted Publishing](testing.md#publishing-distri
 
 ### Trace interoperability
 
-Complete NVIDIA AutoFA interoperability with a detector bridge and end-to-end integration. Inspect authorized examples before building the OpenTelemetry adapter. Specify version handling, provenance, completion and missing dependencies. Document lost fields and distinguish missing observations from evidence of absence. Define how to represent streaming and multipart tool results before extending the current schema.
+Independently verify the NVIDIA AutoFA detector bridge and end-to-end acceptance criteria before marking interoperability complete. Inspect authorized examples before building the OpenTelemetry adapter. Specify version handling, provenance, completion and missing dependencies. Document lost fields and distinguish missing observations from evidence of absence. Define how to represent streaming and multipart tool results before extending the current schema.
 
 ### Research benchmarks and repair
 

@@ -36,3 +36,7 @@ With `--manifest`, the [provenance module](../src/mutagenx/provenance.py) observ
 The algorithm pages use `n` for events and `m` for recorded dependency references. Expected time bounds assume ordinary constant-time hash table operations and bounded strings unless stated otherwise. They describe the implementation, without benchmarking detector code.
 
 The [decision records](adr/README.md) explain trade-offs. The [audit](../AUDIT.md) records reproducible findings for the original snapshot. The [roadmap](roadmap.md) separates proposed changes from current behavior.
+
+## AutoFA detector projection
+
+The optional [source-bound bridge](integrations/autofa.md#trusted-detector-bridge) maps supported event subsets and edits onto independent source snapshots outside the engine. [ADR 0025](adr/0025-autofa-bridge.md) defines the boundary.

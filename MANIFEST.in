@@ -8,3 +8,5 @@ include examples/synthetic/wording.json examples/synthetic/identifiers.json exam
 recursive-include tests *.py
 include .github/workflows/publish.yml
 include examples/autofa_trajectory.py
+include examples/evaluate_autofa.py
+include .github/workflows/autofa.yml

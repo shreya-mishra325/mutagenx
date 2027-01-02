@@ -1,0 +1,25 @@
+name: AutoFA integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  autofa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: NVIDIA/AutoFA
+          ref: 1f5fe5ef9f8ba1348cfa687bf583cd006f4f446f
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m venv .integration
+          .integration/bin/python -m pip install './upstream' '.[dev]'
+          .integration/bin/python tests/run_autofa.py upstream

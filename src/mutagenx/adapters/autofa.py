@@ -158,6 +158,41 @@ def _calls(raw: dict, step: Any, i: int) -> Iterator[tuple[int | str, str]]:
         yield key, name
 
 
+def _check_content(text: str, original: dict, details: dict, status: Status, i: int) -> None:
+    """Check the redundant ShellBench rendering against its structured inputs."""
+    if "content" not in original:
+        if "tool_use_result" in details:
+            raise ConversionError("unsupported_rendering", i)
+        return
+    raw = original["content"]
+    if isinstance(raw, list):
+        if len(raw) != 1 or not isinstance(raw[0], dict) or raw[0].get("type") != "text":
+            raise ConversionError("multipart_result", i)
+        _fields(raw[0], {"type", "text"}, i)
+        raw = raw[0].get("text")
+    if type(raw) is not str or type(text) is not str:
+        raise ConversionError("unsupported_result_content", i)
+    if "tool_use_result" not in details:
+        if text == raw or (status == "error" and text == raw + "\n\n[error] tool reported failure"):
+            return
+    elif status == "ok":
+        output = details["tool_use_result"]
+        if (type(output) is dict and output.get("interrupted") is False
+                and output.get("isImage") is False
+                and all(type(output.get(k)) is str for k in ("stdout", "stderr"))):
+            body, marker, suffix = text.rpartition("[metadata] ")
+            streams = "\n".join(f"[{k}]\n{output[k]}" for k in ("stdout", "stderr") if output[k])
+            meta = {k: v for k, v in output.items()
+                    if k not in ("stdout", "stderr", "interrupted", "isImage")}
+            if marker and body.strip() == (raw + "\n\n" + streams).strip():
+                try:
+                    if _digest(json.loads(suffix, object_pairs_hook=_unique)) == _digest(meta):
+                        return
+                except ValueError:
+                    pass
+    raise ConversionError("conflicting_content", i)
+
+
 def _results(raw: dict, step: Any, i: int) -> Iterator[tuple[int | str, str, Status]]:
     """Read separate tool steps or ordered ATIF observation results."""
     if step.source == "tool":
@@ -192,7 +227,9 @@ def _results(raw: dict, step: Any, i: int) -> Iterator[tuple[int | str, str, Sta
             text = view.get("content_raw", view.get("content"))
             if view.get("source_call_id") != identity or text != result.get("content"):
                 raise ConversionError("parser_mismatch", i)
-            yield identity, text, _status(i, result, extra, details, original)
+            status = _status(i, result, extra, details, original)
+            _check_content(text, original, details, status, i)
+            yield identity, text, status
 
 
 def _project(rows: list, steps: list, version: str, fingerprint: str,
